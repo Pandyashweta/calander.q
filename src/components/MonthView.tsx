@@ -179,7 +179,12 @@ export const MonthView: React.FC<MonthViewProps> = ({
             gujaratiScript
           );
 
-          const festivals = getFestivalsForDate(day, visibleLayerIds, holidayRegion);
+          const festivals = getFestivalsForDate(
+            day,
+            visibleLayerIds,
+            holidayRegion,
+            activeWorldCalendarIds
+          );
           const dayEvents = visibleEvents
             .filter((e) => e.startDate <= dateKey && e.endDate >= dateKey)
             .sort((a, b) => {
@@ -253,10 +258,6 @@ export const MonthView: React.FC<MonthViewProps> = ({
                           ? 'text-[#B25900] bg-[#FFF2E2]'
                           : calVal.id === 'iso-week'
                           ? 'text-[#4A4A4A] bg-[#F0F0F0] font-mono-tabular'
-                          : calVal.id === 'academic'
-                          ? 'text-[#8C2A1C] bg-[#F8DFD6]'
-                          : calVal.id === 'fiscal'
-                          ? 'text-[#525252] bg-[#EFEFEF]'
                           : 'text-[#616161] bg-[#F4F4F4]';
 
                       return (

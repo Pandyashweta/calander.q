@@ -9,7 +9,6 @@ import {
   Lock,
   Shield,
 } from 'lucide-react';
-import { LegalDocId as _Unused } from './LegalModal';
 import { LandingFooter } from './LandingFooter';
 
 export type LegalDocId =
@@ -98,7 +97,9 @@ export const LegalModal: React.FC<LegalPageProps> = ({
                 alt=""
                 className="w-5 h-5 object-contain shrink-0"
               />
-              <span>Calander.Q</span>
+              <span>
+                Calander<span className="text-[#B91C1C]">.Q</span>
+              </span>
             </button>
 
             <nav className="hidden md:flex items-center gap-7 text-[14px] font-normal text-[#858585]">
@@ -173,7 +174,9 @@ export const LegalModal: React.FC<LegalPageProps> = ({
             transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
             className="max-w-[760px]"
           >
-            <div className="text-[14px] font-mono text-[#858585]">// Legal &amp; Compliance</div>
+            <div className="text-[12px] font-medium uppercase tracking-[0.14em] text-[#858585]">
+              Legal &amp; Compliance
+            </div>
             <h1 className="mt-3 text-[36px] sm:text-[52px] font-medium tracking-[-0.03em] leading-[1.06]">
               <span className="text-white block">Privacy, terms,</span>
               <span className="text-[#858585] block">&amp; transparency.</span>

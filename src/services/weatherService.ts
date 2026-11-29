@@ -4,6 +4,8 @@
  * Geocoding API Docs: https://developers.google.com/maps/documentation/geocoding/overview?utm_campaign=gmp_mcp_codeassist_v1_aistudio
  */
 
+import { sanitizeExternalUrl } from '../utils/security';
+
 export type WeatherUnits = 'METRIC' | 'IMPERIAL';
 
 export interface WeatherLocationPref {
@@ -59,11 +61,30 @@ export interface DailyForecastItem {
   sunsetTime: string | null;
 }
 
+export type WeatherAlertSeverity = 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown';
+
+export interface WeatherAlert {
+  id: string;
+  event: string;
+  headline: string;
+  severity: WeatherAlertSeverity;
+  urgency: string | null;
+  certainty: string | null;
+  description: string;
+  instruction: string | null;
+  areaDesc: string | null;
+  effective: string | null;
+  expires: string | null;
+  senderName: string | null;
+  sourceUrl: string | null;
+}
+
 export interface WeatherBundle {
   location: ResolvedLocation;
   units: WeatherUnits;
   current: CurrentWeatherData;
   daily: DailyForecastItem[];
+  alerts: WeatherAlert[];
   fetchedAt: number;
 }
 
@@ -351,9 +372,46 @@ export async function reverseGeocodeCoords(
   };
 }
 
+function parseWeatherAlerts(raw: unknown): WeatherAlert[] {
+  if (!Array.isArray(raw)) return [];
+  const validSeverities = new Set<WeatherAlertSeverity>([
+    'Extreme',
+    'Severe',
+    'Moderate',
+    'Minor',
+    'Unknown',
+  ]);
+  const out: WeatherAlert[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const event = typeof obj.event === 'string' && obj.event.trim() ? obj.event.trim() : '';
+    const headline =
+      typeof obj.headline === 'string' && obj.headline.trim() ? obj.headline.trim() : event;
+    if (!event && !headline) continue;
+    const rawSev = typeof obj.severity === 'string' ? (obj.severity as WeatherAlertSeverity) : 'Unknown';
+    out.push({
+      id: typeof obj.id === 'string' && obj.id ? obj.id : `alert-${out.length}`,
+      event: event || headline,
+      headline: headline || event,
+      severity: validSeverities.has(rawSev) ? rawSev : 'Unknown',
+      urgency: typeof obj.urgency === 'string' ? obj.urgency : null,
+      certainty: typeof obj.certainty === 'string' ? obj.certainty : null,
+      description: typeof obj.description === 'string' ? obj.description : '',
+      instruction: typeof obj.instruction === 'string' ? obj.instruction : null,
+      areaDesc: typeof obj.areaDesc === 'string' ? obj.areaDesc : null,
+      effective: typeof obj.effective === 'string' ? obj.effective : null,
+      expires: typeof obj.expires === 'string' ? obj.expires : null,
+      senderName: typeof obj.senderName === 'string' ? obj.senderName : null,
+      sourceUrl: sanitizeExternalUrl(typeof obj.sourceUrl === 'string' ? obj.sourceUrl : null),
+    });
+  }
+  return out;
+}
+
 /**
- * Fetches current weather & 5-day daily forecast from Google Maps Platform Weather API.
- * Uses server-side proxy (/api/weather) with optional direct client fallback if server key is absent.
+ * Fetches current weather, 5-day daily forecast, and active severe weather alerts.
+ * Exclusively uses the server-side proxy (/api/weather) so API keys never leave the server.
  */
 export async function fetchWeatherForCoords(
   location: ResolvedLocation,
@@ -368,6 +426,7 @@ export async function fetchWeatherForCoords(
 
   let currentRaw: Record<string, unknown> | null = null;
   let forecastRaw: Record<string, unknown> = { forecastDays: [] };
+  let alerts: WeatherAlert[] = [];
 
   const proxyUrl = `/api/weather?lat=${encodeURIComponent(
     String(location.lat)
@@ -383,56 +442,12 @@ export async function fetchWeatherForCoords(
     forecastRaw = (proxyJson.forecast as Record<string, unknown>) || {
       forecastDays: [],
     };
+    alerts = parseWeatherAlerts(proxyJson.alerts);
   } else {
-    // Fallback to direct Weather API call ONLY if server didn't have key and Vite client env has it
-    const clientKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
-    if (clientKey && clientKey !== 'MY_GOOGLE_MAPS_API_KEY') {
-      const cUrl = new URL(
-        'https://weather.googleapis.com/v1/currentConditions:lookup'
-      );
-      cUrl.searchParams.set('key', clientKey);
-      cUrl.searchParams.set('location.latitude', String(location.lat));
-      cUrl.searchParams.set('location.longitude', String(location.lng));
-      cUrl.searchParams.set('unitsSystem', units);
-
-      const fUrl = new URL('https://weather.googleapis.com/v1/forecast/days:lookup');
-      fUrl.searchParams.set('key', clientKey);
-      fUrl.searchParams.set('location.latitude', String(location.lat));
-      fUrl.searchParams.set('location.longitude', String(location.lng));
-      fUrl.searchParams.set('days', '5');
-      fUrl.searchParams.set('pageSize', '5');
-      fUrl.searchParams.set('unitsSystem', units);
-
-      const headers = { 'X-Goog-Maps-Solution-ID': GMP_ATTRIBUTION_ID };
-      const [cRes, fRes] = await Promise.all([
-        fetch(cUrl.toString(), { method: 'GET', headers }),
-        fetch(fUrl.toString(), { method: 'GET', headers }),
-      ]);
-      const [cData, fData] = await Promise.all([
-        cRes.json().catch(() => ({})),
-        fRes.json().catch(() => ({})),
-      ]);
-
-      checkQuotaAndThrow(cRes.status, cData);
-      checkQuotaAndThrow(fRes.status, fData);
-
-      if (!cRes.ok) {
-        const errObj = (cData as Record<string, unknown>)?.error as
-          | { message?: string }
-          | undefined;
-        throw new Error(errObj?.message || `Weather API error (${cRes.status}).`);
-      }
-
-      currentRaw = cData as Record<string, unknown>;
-      forecastRaw = fRes.ok
-        ? (fData as Record<string, unknown>)
-        : { forecastDays: [] };
-    } else {
-      const errObj = proxyJson?.error as { message?: string } | undefined;
-      throw new Error(
-        errObj?.message || `Unable to load weather forecast (${proxyRes.status}).`
-      );
-    }
+    const errObj = proxyJson?.error as { message?: string } | undefined;
+    throw new Error(
+      errObj?.message || `Unable to load weather forecast (${proxyRes.status}).`
+    );
   }
 
   const current = parseCurrentConditions(currentRaw || {}, units);
@@ -452,6 +467,7 @@ export async function fetchWeatherForCoords(
     units,
     current,
     daily,
+    alerts,
     fetchedAt: Date.now(),
   };
 
@@ -487,4 +503,39 @@ export function getForecastForDateKey(
 ): DailyForecastItem | null {
   if (!bundle) return null;
   return bundle.daily.find((d) => d.dateKey === dateKey) || null;
+}
+
+const SEVERITY_RANK: Record<WeatherAlertSeverity, number> = {
+  Extreme: 4,
+  Severe: 3,
+  Moderate: 2,
+  Minor: 1,
+  Unknown: 0,
+};
+
+export function getHighestAlertSeverity(alerts: WeatherAlert[]): WeatherAlertSeverity | null {
+  if (!alerts || alerts.length === 0) return null;
+  let top: WeatherAlertSeverity = 'Unknown';
+  for (const a of alerts) {
+    if (SEVERITY_RANK[a.severity] > SEVERITY_RANK[top]) {
+      top = a.severity;
+    }
+  }
+  return top;
+}
+
+export function formatAlertExpiry(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    return d.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return null;
+  }
 }

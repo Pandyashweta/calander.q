@@ -112,6 +112,8 @@ export interface FestivalItem {
   description: string;
   region?: string;
   isMajor?: boolean;
+  calendarSystemId?: WorldCalendarSystemId;
+  observational?: boolean;
 }
 
 export interface GujaratiPanchang {
@@ -147,51 +149,201 @@ export interface GujaratiPanchang {
   shortLabelGu: string;
 }
 
+export type WorldCalendarStatus =
+  | 'Active'
+  | 'Regional'
+  | 'Historical'
+  | 'Reconstructed'
+  | 'Specialized';
+
 export type WorldCalendarGroupId =
   | 'indian'
-  | 'religious'
+  | 'religious-me'
   | 'asian'
-  | 'historical';
+  | 'african'
+  | 'western'
+  | 'mesopotamian'
+  | 'indigenous-american'
+  | 'central-asian'
+  | 'pacific'
+  | 'special-historical'
+  | 'liturgical';
 
 export type WorldCalendarSystemId =
-  // Indian
-  | 'gujarati-vikram'
+  // 1. Indian Calendars (17)
   | 'hindu-purnimanta'
+  | 'vikram-samvat'
+  | 'shaka-samvat'
   | 'indian-saka'
-  | 'nepali-bs'
   | 'tamil'
-  | 'malayalam'
   | 'bengali'
-  | 'nanakshahi'
-  | 'zoroastrian-parsi'
-  | 'jain-vira'
-  // Religious & Middle Eastern
+  | 'malayalam'
+  | 'telugu-panchangam'
+  | 'kannada-panchanga'
+  | 'odia-panji'
+  | 'kashmiri-hindu'
+  | 'gujarati-vikram'
+  | 'assamese-bhaskarabda'
+  | 'nepali-bs'
+  | 'maithili'
+  | 'tulu'
+  | 'manipuri-meitei'
+  // 2. Religious & Middle Eastern Calendars (12)
   | 'islamic-hijri'
+  | 'umm-al-qura'
+  | 'tabular-islamic'
   | 'hebrew'
-  | 'solar-hijri'
+  | 'samaritan'
   | 'bahai'
-  | 'coptic'
-  | 'ethiopian'
-  // East & Southeast Asian
+  | 'zoroastrian'
+  | 'fasli'
+  | 'qadimi'
+  | 'shahanshahi'
+  | 'solar-hijri'
+  | 'yazdegerdi'
+  // 3. East & Southeast Asian Calendars (19)
   | 'chinese'
+  | 'japanese-traditional'
   | 'japanese'
+  | 'korean-traditional'
   | 'korean'
   | 'vietnamese'
-  | 'tibetan'
-  | 'buddhist'
   | 'thai-solar'
-  | 'javanese'
+  | 'thai-lunar'
+  | 'cambodian-buddhist'
+  | 'lao-buddhist'
+  | 'burmese'
+  | 'balinese-pawukon'
   | 'balinese-saka'
-  // Western & Historical
+  | 'tibetan'
+  | 'mongolian-traditional'
+  | 'javanese'
+  | 'sundanese'
+  | 'dai'
+  | 'vietnamese-canchi'
+  // 4. African Calendars (12)
+  | 'ethiopian'
+  | 'coptic'
+  | 'ancient-egyptian-civil'
+  | 'ancient-egyptian-lunar'
+  | 'akan'
+  | 'igbo'
+  | 'yoruba'
+  | 'berber-amazigh'
+  | 'oromo'
+  | 'somali'
+  | 'swahili-traditional'
+  | 'akan-akanaba'
+  // 5. Western & European Calendars (26)
   | 'gregorian'
   | 'julian'
-  | 'french-republican'
-  | 'maya'
-  | 'aztec'
-  // Civic, Standard & Organizational
+  | 'revised-julian'
   | 'iso-week'
-  | 'academic'
-  | 'fiscal';
+  | 'roman-republican'
+  | 'roman-julian'
+  | 'byzantine'
+  | 'french-republican'
+  | 'french-revolutionary'
+  | 'swedish'
+  | 'old-style-english'
+  | 'new-style-english'
+  | 'attic-greek'
+  | 'alexandrian'
+  | 'macedonian'
+  | 'gallic'
+  | 'celtic-coligny'
+  | 'icelandic'
+  | 'spartan'
+  | 'athenian'
+  | 'delphic'
+  | 'olympiad'
+  | 'florentine'
+  | 'venetian'
+  | 'russian-old-style'
+  | 'republican-roman'
+  // 6. Ancient Mesopotamian & Near Eastern Calendars (13)
+  | 'sumerian'
+  | 'babylonian'
+  | 'assyrian'
+  | 'akkadian'
+  | 'neo-babylonian'
+  | 'seleucid'
+  | 'parthian'
+  | 'nabataean'
+  | 'qumran-364'
+  | 'ugaritic'
+  | 'phoenician'
+  | 'hittite'
+  | 'ancient-persian'
+  // 7. Indigenous American & Mesoamerican Calendars (16)
+  | 'maya-tzolkin'
+  | 'maya-haab'
+  | 'maya-long-count'
+  | 'aztec-xiuhpohualli'
+  | 'aztec-tonalpohualli'
+  | 'aztec-calendar-round'
+  | 'zapotec'
+  | 'mixtec'
+  | 'olmec'
+  | 'inca'
+  | 'andean-agricultural'
+  | 'mapuche'
+  | 'haudenosaunee-seasonal'
+  | 'lakota-seasonal'
+  | 'hopi'
+  | 'pawnee'
+  // 8. Central Asian & Caucasian Calendars (10)
+  | 'kurdish'
+  | 'armenian'
+  | 'georgian'
+  | 'azerbaijani-traditional'
+  | 'bahai-regional'
+  | 'turkmen-traditional'
+  | 'sogdian'
+  | 'khwarazmian'
+  | 'old-turkic'
+  | 'uyghur'
+  // 9. Pacific & Oceanian Calendars (10)
+  | 'maori-maramataka'
+  | 'hawaiian-lunar'
+  | 'samoan-traditional'
+  | 'tongan-traditional'
+  | 'tahitian-traditional'
+  | 'rapa-nui'
+  | 'aboriginal-australian'
+  | 'torres-strait'
+  | 'fijian-traditional'
+  | 'marshallese-traditional'
+  // 10. Other Historical & Special Calendar Systems (18)
+  | 'holocene'
+  | 'human-era'
+  | 'anno-mundi'
+  | 'anno-domini'
+  | 'ab-urbe-condita'
+  | 'byzantine-creation'
+  | 'seleucid-era'
+  | 'diocletian-era'
+  | 'minguo'
+  | 'juche'
+  | 'discordian'
+  | 'world-calendar'
+  | 'international-fixed'
+  | 'positivist'
+  | 'hanke-henry'
+  | 'symmetry454'
+  | 'darian-mars'
+  | 'tranquility-lunar'
+  // 11. Religious & Liturgical Traditions (10)
+  | 'christian-liturgical'
+  | 'western-easter'
+  | 'orthodox-easter'
+  | 'alexandrian-easter'
+  | 'gregorian-liturgical'
+  | 'byzantine-liturgical'
+  | 'armenian-apostolic'
+  | 'syriac'
+  | 'church-of-the-east'
+  | 'ethiopic-orthodox';
 
 export interface UserAccount {
   id: string;
@@ -222,6 +374,7 @@ export interface WorldCalendarSystemMeta {
   name: string;
   group: WorldCalendarGroupId;
   region: string;
+  status: WorldCalendarStatus;
   wikiUrl: string;
   defaultEnabled: boolean;
 }
@@ -230,6 +383,7 @@ export interface WorldCalendarDateValue {
   id: WorldCalendarSystemId;
   name: string;
   group: WorldCalendarGroupId;
+  status: WorldCalendarStatus;
   formatted: string;
   shortLabel: string;
   detail: string;

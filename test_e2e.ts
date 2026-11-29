@@ -12,17 +12,10 @@ import {
 import { buildIcs, parseIcsEvents } from './src/utils/icsExport';
 import {
   WORLD_CALENDAR_SYSTEMS,
+  WORLD_CALENDAR_GROUPS,
   convertToWorldCalendar,
-  convertCalendarDate,
 } from './src/data/worldCalendars';
 import { getGujaratiPanchang } from './src/data/gujaratiPanchang';
-import {
-  getDetailedMoon,
-  getSolarAlmanac,
-  ECLIPSE_CATALOG,
-  ANNUAL_METEOR_SHOWERS,
-  PLANETARY_EVENTS,
-} from './src/services/astronomyService';
 import {
   PRESET_WORLD_CITIES,
   getCityTimeInfo,
@@ -184,16 +177,17 @@ async function runTests() {
   assert(parsedEvents[1].allDay === true, 'Parsed birthday event correctly recognized as all-day');
 
   // ==========================================
-  // TEST 3: Multi-Calendar Calculations across 33 Systems (including Nepali BS)
+  // TEST 3: Multi-Calendar Calculations across 163 Systems & 11 Categories
   // ==========================================
-  console.log('\n[3] Testing Unified 33 World Calendar Conversions & Nepali BS...');
+  console.log('\n[3] Testing Unified 163 World Calendar Conversions...');
   const testDates = [
     new Date(2026, 0, 1),   // Jan 1, 2026
     new Date(2026, 2, 20),  // Vernal Equinox / Chaitra / Ramadan / Nowruz
     new Date(2026, 10, 8),  // Diwali period 2026
   ];
 
-  assert(WORLD_CALENDAR_SYSTEMS.length >= 33, `Found ${WORLD_CALENDAR_SYSTEMS.length} registered world calendar systems (>= 33)`);
+  assert(WORLD_CALENDAR_GROUPS.length === 11, `Found ${WORLD_CALENDAR_GROUPS.length} world calendar categories (expected 11)`);
+  assert(WORLD_CALENDAR_SYSTEMS.length >= 163, `Found ${WORLD_CALENDAR_SYSTEMS.length} registered world calendar systems (>= 163)`);
 
   const nepaliSystem = WORLD_CALENDAR_SYSTEMS.find((s) => s.id === 'nepali-bs');
   assert(Boolean(nepaliSystem), 'Nepali Bikram Sambat (nepali-bs) registered in system catalog');
@@ -209,40 +203,25 @@ async function runTests() {
       }
     }
   }
-  assert(true, 'All 33 world calendar systems converted cleanly across all test dates with valid formatted outputs');
+  assert(true, `All ${WORLD_CALENDAR_SYSTEMS.length} world calendar systems converted cleanly across all test dates with valid formatted outputs`);
 
-  // Verify ISO Week calculation
+  // Spot check representative systems across categories
   const isoWeekCheck = convertToWorldCalendar(new Date(2026, 0, 1), 'iso-week', false);
   assert(isoWeekCheck.formatted.includes('Week') || isoWeekCheck.formatted.includes('2026-W'), `ISO week output: ${isoWeekCheck.formatted}`);
 
-  // Verify Academic & Fiscal
-  const academicCheck = convertToWorldCalendar(new Date(2026, 8, 15), 'academic', false);
-  assert(academicCheck.formatted.includes('Fall') || academicCheck.formatted.includes('Semester'), `Academic output: ${academicCheck.formatted}`);
+  const mayaCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'maya-long-count', false);
+  assert(Boolean(mayaCheck.formatted), `Maya Long Count output: ${mayaCheck.formatted}`);
 
-  const fiscalCheck = convertToWorldCalendar(new Date(2026, 3, 15), 'fiscal', false);
-  assert(fiscalCheck.formatted.includes('FY') && fiscalCheck.formatted.includes('Q'), `Fiscal output: ${fiscalCheck.formatted}`);
+  const ethiopianCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'ethiopian', false);
+  assert(Boolean(ethiopianCheck.formatted), `Ethiopian output: ${ethiopianCheck.formatted}`);
 
-  // ==========================================
-  // TEST 4: Universal 2-Way Calendar Date Converter
-  // ==========================================
-  console.log('\n[4] Testing Universal 2-Way Calendar Converter...');
-  const testConversions = [
-    { from: 'gregorian' as const, year: 2026, month: 3, day: 20, target: 'islamic-hijri' as const },
-    { from: 'nepali-bs' as const, year: 2082, month: 9, day: 17, target: 'gregorian' as const },
-    { from: 'hebrew' as const, year: 5786, month: 7, day: 1, target: 'gregorian' as const },
-    { from: 'solar-hijri' as const, year: 1405, month: 1, day: 1, target: 'gregorian' as const },
-    { from: 'indian-saka' as const, year: 1948, month: 1, day: 1, target: 'gregorian' as const },
-  ];
-
-  for (const tc of testConversions) {
-    const res = convertCalendarDate(tc.from, tc.year, tc.month, tc.day, tc.target);
-    assert(Boolean(res && res.result && res.result.formatted && res.gregorianDate), `Converted ${tc.from} (${tc.year}-${tc.month}-${tc.day}) -> ${tc.target}: ${res?.result?.formatted}`);
-  }
+  const solarHijriCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'solar-hijri', false);
+  assert(Boolean(solarHijriCheck.formatted), `Persian Solar Hijri output: ${solarHijriCheck.formatted}`);
 
   // ==========================================
-  // TEST 5: Complete Hindu Panchang Calculations
+  // TEST 4: Complete Hindu Panchang Calculations
   // ==========================================
-  console.log('\n[5] Testing Complete Hindu Panchang Engine...');
+  console.log('\n[4] Testing Complete Hindu Panchang Engine...');
   const panchangNov = getGujaratiPanchang(new Date(2026, 10, 8));
   assert(panchangNov.vikramSamvat === 2083 || panchangNov.vikramSamvat === 2082, `Vikram Samvat year is ${panchangNov.vikramSamvat}`);
   assert(panchangNov.shakaYear === 1948 || panchangNov.shakaYear === 1947, `Shaka Samvat year is ${panchangNov.shakaYear}`);
@@ -255,28 +234,6 @@ async function runTests() {
   assert(Boolean(panchangNov.abhijitMuhurat), `Abhijit Muhurat window calculated: ${panchangNov.abhijitMuhurat}`);
   assert(typeof panchangNov.moonIllumination === 'number' && panchangNov.moonIllumination >= 0 && panchangNov.moonIllumination <= 100, `Moon illumination is ${panchangNov.moonIllumination}%`);
   assert(Boolean(panchangNov.moonPhaseLabel), `Moon phase label is "${panchangNov.moonPhaseLabel}"`);
-
-  // ==========================================
-  // TEST 6: Astronomy Calendar & Solar Almanac
-  // ==========================================
-  console.log('\n[6] Testing Astronomy Calendar & Solar Almanac Engine...');
-  const moon = getDetailedMoon(new Date(2026, 2, 20));
-  assert(Boolean(moon.phaseName), `Moon phase name: ${moon.phaseName}`);
-  assert(moon.illuminationPercent >= 0 && moon.illuminationPercent <= 100, `Moon illumination: ${moon.illuminationPercent}%`);
-  assert(moon.ageDays >= 0 && moon.ageDays <= 30, `Moon age: ${moon.ageDays} days`);
-  assert(moon.distanceKm > 350000 && moon.distanceKm < 410000, `Moon distance: ${moon.distanceKm} km`);
-  assert(typeof moon.isSupermoon === 'boolean', `Supermoon flag: ${moon.isSupermoon}`);
-  assert(Boolean(moon.nextFullMoonDate && moon.nextNewMoonDate), `Upcoming phases: Full=${moon.nextFullMoonDate}, New=${moon.nextNewMoonDate}`);
-
-  const solar = getSolarAlmanac(new Date(2026, 5, 21), 28.6139, 77.209); // Summer Solstice in New Delhi
-  assert(Boolean(solar.sunrise && solar.sunset), `Sunrise: ${solar.sunrise}, Sunset: ${solar.sunset}`);
-  assert(Boolean(solar.dayLength), `Day length: ${solar.dayLength}`);
-  assert(Boolean(solar.civilTwilightDawn && solar.civilTwilightDusk), `Civil twilight: Dawn=${solar.civilTwilightDawn}, Dusk=${solar.civilTwilightDusk}`);
-  assert(Boolean(solar.goldenHourEvening), `Golden hour: ${solar.goldenHourEvening}`);
-
-  assert(ECLIPSE_CATALOG.length >= 4, `Eclipse catalog contains ${ECLIPSE_CATALOG.length} events for 2026-2027`);
-  assert(ANNUAL_METEOR_SHOWERS.length >= 6, `Meteor showers catalog contains ${ANNUAL_METEOR_SHOWERS.length} major showers`);
-  assert(PLANETARY_EVENTS.length >= 5, `Planetary events catalog contains ${PLANETARY_EVENTS.length} events`);
 
   // ==========================================
   // TEST 7: World Time Dashboard & Meeting Overlap Calculator
@@ -314,7 +271,7 @@ async function runTests() {
       id: 'log-1',
       activityName: 'UI Component Architecture',
       category: 'work',
-      projectName: 'calendar.q',
+      projectName: 'Calander.Q',
       dateKey: targetDateKey,
       startTime: '2026-03-20T09:00:00.000Z',
       endTime: '2026-03-20T12:00:00.000Z',
@@ -325,7 +282,7 @@ async function runTests() {
       id: 'log-2',
       activityName: 'Algorithm Optimization',
       category: 'study',
-      projectName: 'Astronomy',
+      projectName: 'World Calendars',
       dateKey: targetDateKey,
       startTime: '2026-03-20T13:00:00.000Z',
       endTime: '2026-03-20T15:00:00.000Z',

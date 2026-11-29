@@ -82,18 +82,21 @@ export const initAuth = (
 export const googleSignIn = async (): Promise<{
   user: GoogleUserProfile;
   accessToken: string;
+  idToken: string;
 } | null> => {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken || '';
+    const idToken = await result.user.getIdToken();
     if (accessToken) {
       cachedAccessToken = accessToken;
     }
     return {
       user: toUserProfile(result.user),
       accessToken,
+      idToken,
     };
   } catch (err: any) {
     const code = err?.code || '';
@@ -117,6 +120,15 @@ export const googleSignIn = async (): Promise<{
     throw new Error(err?.message || 'Google sign-in failed. Please try again.');
   } finally {
     isSigningIn = false;
+  }
+};
+
+export const getFirebaseIdToken = async (): Promise<string | null> => {
+  try {
+    if (!auth.currentUser) return null;
+    return await auth.currentUser.getIdToken();
+  } catch {
+    return null;
   }
 };
 

@@ -1,4 +1,5 @@
 import { spawn, ChildProcess } from 'child_process';
+import crypto from 'crypto';
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
@@ -6,6 +7,34 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as authService from './server/authService.ts';
+import {
+  ALLOWED_DOWNLOAD_FILENAMES,
+  DOWNLOAD_CONTENT_TYPES,
+  IS_PRODUCTION,
+  REQUEST_LIMITS,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_MS,
+} from './server/security/config.ts';
+import {
+  apiCorsMiddleware,
+  httpsEnforcementMiddleware,
+  securityHeadersMiddleware,
+} from './server/security/headers.ts';
+import { rateLimiters } from './server/security/rateLimiter.ts';
+import {
+  csrfProtectionMiddleware,
+  isValidEmail,
+  parseCookie,
+  parseCoordinates,
+  resolveConfinedFile,
+  sanitizePublicHttpUrl,
+  stripDangerousKeys,
+  validatePasswordStrength,
+  validateSyncedEventsPayload,
+  validateSyncedPreferencesPayload,
+  verifyFirebaseIdToken,
+} from './server/security/validation.ts';
+import { logSecurityEvent } from './server/security/auditLogger.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -61,8 +90,8 @@ process.on('SIGTERM', () => {
 
 function getMapsApiKey(): string | undefined {
   return (
-    process.env.VITE_GOOGLE_MAPS_API_KEY ||
     process.env.GOOGLE_MAPS_API_KEY ||
+    process.env.VITE_GOOGLE_MAPS_API_KEY ||
     undefined
   );
 }
@@ -80,64 +109,173 @@ function isQuotaError(status: number, payload: unknown): boolean {
   return false;
 }
 
+function isHttpsRequest(req: express.Request): boolean {
+  if (req.secure) return true;
+  const proto = ((req.headers['x-forwarded-proto'] as string) || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https' || IS_PRODUCTION;
+}
+
+function setSessionCookie(req: express.Request, res: express.Response, token: string): void {
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
+  const secure = isHttpsRequest(req);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    `Max-Age=${maxAgeSec}`,
+    'HttpOnly',
+  ];
+  if (secure) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: express.Request, res: express.Response): void {
+  const secure = isHttpsRequest(req);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'Max-Age=0',
+    'HttpOnly',
+  ];
+  if (secure) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
-  app.use(express.json());
 
-  // Helper to extract session user from header
-  const getSessionUser = (req: express.Request): authService.StoredUser | null => {
+  // Core transport and header hardening
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(httpsEnforcementMiddleware);
+  app.use(securityHeadersMiddleware);
+
+  // Strict CORS, CSRF defense, and baseline rate limiting on all API routes
+  app.use('/api', apiCorsMiddleware);
+  app.use('/api', csrfProtectionMiddleware);
+  app.use('/api', rateLimiters.apiGeneral);
+
+  // Per-endpoint JSON payload size caps
+  const authJsonParser = express.json({ limit: REQUEST_LIMITS.authJsonBytes });
+  const emailJsonParser = express.json({ limit: REQUEST_LIMITS.emailJsonBytes });
+  const waitlistJsonParser = express.json({ limit: REQUEST_LIMITS.waitlistJsonBytes });
+  const syncJsonParser = express.json({ limit: REQUEST_LIMITS.syncJsonBytes });
+  const defaultJsonParser = express.json({ limit: REQUEST_LIMITS.defaultJsonBytes });
+
+  // Helper to extract session token from Authorization header or HttpOnly cookie
+  const extractSessionToken = (req: express.Request): string | null => {
     const authHeader = req.headers.authorization;
-    if (!authHeader) return null;
-    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (typeof authHeader === 'string' && /^Bearer\s+/i.test(authHeader)) {
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      if (token) return token;
+    }
+    return parseCookie(req.headers.cookie, SESSION_COOKIE_NAME);
+  };
+
+  const getSessionUser = (req: express.Request): authService.StoredUser | null => {
+    const token = extractSessionToken(req);
     if (!token) return null;
     return authService.getUserByToken(token);
   };
 
   // ==================== AUTHENTICATION & ACCOUNT ENDPOINTS ====================
-  app.post('/api/auth/signup', (req, res) => {
+  app.post('/api/auth/signup', rateLimiters.authStrict, authJsonParser, (req, res) => {
     try {
-      const { name, email, password } = req.body;
-      if (!email || typeof email !== 'string' || !email.includes('@')) {
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+      const email = body.email;
+      const password = body.password;
+
+      if (!isValidEmail(email)) {
         res.status(400).json({ error: { message: 'Valid email address is required.' } });
         return;
       }
-      if (!password || typeof password !== 'string' || password.length < 8) {
-        res.status(400).json({ error: { message: 'Password must be at least 8 characters long.' } });
+      const passwordErr = validatePasswordStrength(password);
+      if (passwordErr) {
+        res.status(400).json({ error: { message: passwordErr } });
         return;
       }
-      const result = authService.signUp(name || '', email, password);
+
+      const result = authService.signUp(name, email, password as string);
+      setSessionCookie(req, res, result.token);
+      logSecurityEvent('info', 'AUTH_SUCCESS', 'New account registered', req);
       res.json(result);
     } catch (err: any) {
+      logSecurityEvent('warn', 'AUTH_FAILURE', err?.message || 'Signup failed', req);
       res.status(400).json({ error: { message: err?.message || 'Failed to sign up.' } });
     }
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', rateLimiters.authStrict, authJsonParser, (req, res) => {
     try {
-      const { email, password } = req.body;
-      if (!email || !password) {
-        res.status(400).json({ error: { message: 'Email and password are required.' } });
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const email = body.email;
+      const password = body.password;
+
+      if (!isValidEmail(email) || typeof password !== 'string' || !password || password.length > 128) {
+        res.status(400).json({ error: { message: 'Valid email and password are required.' } });
         return;
       }
+
       const result = authService.signIn(email, password);
+      setSessionCookie(req, res, result.token);
+      logSecurityEvent('info', 'AUTH_SUCCESS', 'Password sign-in succeeded', req);
       res.json(result);
     } catch (err: any) {
-      res.status(401).json({ error: { message: err?.message || 'Invalid credentials.' } });
+      const msg = err?.message || 'Invalid credentials.';
+      const isLockout = msg.toLowerCase().includes('locked');
+      logSecurityEvent('warn', isLockout ? 'AUTH_LOCKOUT' : 'AUTH_FAILURE', msg, req);
+      res.status(isLockout ? 429 : 401).json({ error: { message: msg } });
     }
   });
 
-  app.post('/api/auth/oauth', (req, res) => {
+  app.post('/api/auth/oauth', rateLimiters.authStrict, authJsonParser, async (req, res) => {
     try {
-      const { email, name, provider, avatar } = req.body;
-      if (!email || !provider || (provider !== 'google' && provider !== 'apple')) {
-        res.status(400).json({ error: { message: 'Valid email and provider (google or apple) are required.' } });
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const provider = body.provider;
+      const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+
+      if (provider !== 'google' && provider !== 'apple') {
+        res.status(400).json({ error: { message: 'Supported provider (google or apple) is required.' } });
         return;
       }
-      const result = authService.oauthSignIn(email, name || '', provider, avatar);
+
+      if (!idToken) {
+        logSecurityEvent('warn', 'OAUTH_REJECTED', 'Rejected OAuth request without verified identity token', req);
+        res.status(401).json({
+          error: { message: 'Verified identity token is required for OAuth sign-in.' },
+        });
+        return;
+      }
+
+      // Cryptographically verify Firebase ID token (RS256 against Google public X.509 certs)
+      const verified = await verifyFirebaseIdToken(idToken);
+      if (!verified.emailVerified) {
+        logSecurityEvent('warn', 'OAUTH_REJECTED', 'Rejected OAuth sign-in with unverified email claim', req);
+        res.status(403).json({ error: { message: 'OAuth provider email must be verified.' } });
+        return;
+      }
+
+      const result = authService.oauthSignIn(
+        verified.email,
+        verified.name || (typeof body.name === 'string' ? body.name.trim().slice(0, 120) : ''),
+        provider,
+        verified.picture
+      );
+      setSessionCookie(req, res, result.token);
+      logSecurityEvent('info', 'AUTH_SUCCESS', `Verified ${provider} OAuth sign-in succeeded`, req);
       res.json(result);
     } catch (err: any) {
-      res.status(400).json({ error: { message: err?.message || 'OAuth sign-in failed.' } });
+      logSecurityEvent('warn', 'OAUTH_REJECTED', err?.message || 'Invalid OAuth token', req);
+      res.status(401).json({ error: { message: 'OAuth verification failed. Please sign in again.' } });
     }
   });
 
@@ -151,76 +289,100 @@ async function startServer() {
   });
 
   app.post('/api/auth/logout', (req, res) => {
-    const token = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim();
+    const token = extractSessionToken(req);
     if (token) {
       authService.logout(token);
     }
+    clearSessionCookie(req, res);
     res.json({ success: true });
   });
 
-  app.post('/api/auth/verify-email', (req, res) => {
+  app.post('/api/auth/verify-email', rateLimiters.authStrict, authJsonParser, (req, res) => {
     try {
-      const { email, code } = req.body;
-      if (!email || !code) {
-        res.status(400).json({ error: { message: 'Email and verification code are required.' } });
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const email = body.email;
+      const code = body.code;
+      if (!isValidEmail(email) || typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
+        res.status(400).json({ error: { message: 'Valid email and 6-digit verification code are required.' } });
         return;
       }
       authService.verifyEmail(email, code);
       res.json({ success: true, message: 'Email verified successfully.' });
     } catch (err: any) {
+      logSecurityEvent('warn', 'AUTH_FAILURE', 'Email verification failed', req);
       res.status(400).json({ error: { message: err?.message || 'Verification failed.' } });
     }
   });
 
-  app.post('/api/auth/forgot-password', (req, res) => {
+  app.post('/api/auth/forgot-password', rateLimiters.emailSensitive, authJsonParser, (req, res) => {
     try {
-      const { email } = req.body;
-      if (!email) {
-        res.status(400).json({ error: { message: 'Email is required.' } });
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const email = body.email;
+      if (!isValidEmail(email)) {
+        res.status(400).json({ error: { message: 'Valid email address is required.' } });
         return;
       }
-      const msg = authService.forgotPassword(email);
-      res.json({ success: true, message: msg });
-    } catch (err: any) {
-      res.status(400).json({ error: { message: err?.message || 'Failed to request password reset.' } });
+      authService.forgotPassword(email);
+      // Always return a fixed, non-enumerating response; never return any reset token
+      res.json({
+        success: true,
+        message: 'If an account exists for that email, password reset instructions have been dispatched.',
+      });
+    } catch {
+      res.status(400).json({ error: { message: 'Failed to request password reset.' } });
     }
   });
 
-  app.post('/api/auth/reset-password', (req, res) => {
+  app.post('/api/auth/reset-password', rateLimiters.authStrict, authJsonParser, (req, res) => {
     try {
-      const { token, newPassword } = req.body;
-      if (!token || !newPassword || newPassword.length < 8) {
-        res.status(400).json({ error: { message: 'Reset token and new password (min 8 chars) are required.' } });
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const token = body.token;
+      const newPassword = body.newPassword;
+      const passwordErr = validatePasswordStrength(newPassword);
+      if (typeof token !== 'string' || !token.trim() || passwordErr) {
+        res.status(400).json({
+          error: { message: passwordErr || 'Valid reset token and new password are required.' },
+        });
         return;
       }
-      authService.resetPassword(token, newPassword);
+      authService.resetPassword(token, newPassword as string);
+      clearSessionCookie(req, res);
       res.json({ success: true, message: 'Password has been reset successfully.' });
     } catch (err: any) {
+      logSecurityEvent('warn', 'AUTH_FAILURE', 'Password reset attempt failed', req);
       res.status(400).json({ error: { message: err?.message || 'Password reset failed.' } });
     }
   });
 
-  app.post('/api/auth/profile', (req, res) => {
+  app.post('/api/auth/profile', rateLimiters.authStrict, authJsonParser, (req, res) => {
     const user = getSessionUser(req);
     if (!user) {
       res.status(401).json({ error: { message: 'Unauthenticated.' } });
       return;
     }
     try {
-      const updated = authService.updateProfile(user.id, req.body || {});
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const updated = authService.updateProfile(user.id, {
+        name: typeof body.name === 'string' ? body.name : undefined,
+        timezone: typeof body.timezone === 'string' ? body.timezone : undefined,
+        primaryCalendarId:
+          typeof body.primaryCalendarId === 'string' ? body.primaryCalendarId : undefined,
+        avatar: typeof body.avatar === 'string' ? body.avatar : undefined,
+      });
       res.json({ user: updated });
     } catch (err: any) {
       res.status(400).json({ error: { message: err?.message || 'Profile update failed.' } });
     }
   });
 
-  app.delete('/api/auth/account', (req, res) => {
+  app.delete('/api/auth/account', rateLimiters.authStrict, (req, res) => {
     const user = getSessionUser(req);
     if (!user) {
       res.status(401).json({ error: { message: 'Unauthenticated.' } });
       return;
     }
     authService.deleteAccount(user.id);
+    clearSessionCookie(req, res);
     res.json({ success: true, message: 'Account permanently deleted.' });
   });
 
@@ -235,22 +397,46 @@ async function startServer() {
     res.json({ emails });
   });
 
-  app.post('/api/email/send', (req, res) => {
+  app.post('/api/email/send', rateLimiters.emailSensitive, emailJsonParser, (req, res) => {
+    const user = getSessionUser(req);
+    if (!user) {
+      res.status(401).json({ error: { message: 'Unauthenticated.' } });
+      return;
+    }
     try {
-      const { to, subject, body, type } = req.body;
-      if (!to || !subject || !body) {
-        res.status(400).json({ error: { message: 'Recipient, subject, and body are required.' } });
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const to = typeof body.to === 'string' ? body.to.trim().toLowerCase() : user.email;
+      const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
+      const content = typeof body.body === 'string' ? body.body.trim() : '';
+      const allowedTypes = new Set(['reminder', 'invitation']);
+      const emailType =
+        typeof body.type === 'string' && allowedTypes.has(body.type)
+          ? (body.type as 'reminder' | 'invitation')
+          : 'reminder';
+
+      // Prevent relay/spam abuse: authenticated users may only dispatch reminders to their own verified account address
+      if (!isValidEmail(to) || to !== user.email.toLowerCase()) {
+        res.status(403).json({
+          error: { message: 'Emails can only be dispatched to your own account address.' },
+        });
         return;
       }
+      if (!subject || subject.length > 200 || !content || content.length > 4000) {
+        res.status(400).json({
+          error: { message: 'Valid subject (max 200 chars) and body (max 4000 chars) are required.' },
+        });
+        return;
+      }
+
       const sent = authService.sendTransactionalEmail({
-        to,
+        to: user.email,
         subject,
-        body,
-        type: type || 'reminder',
+        body: content,
+        type: emailType,
       });
       res.json({ success: true, email: sent });
-    } catch (err: any) {
-      res.status(500).json({ error: { message: err?.message || 'Failed to dispatch email.' } });
+    } catch {
+      res.status(500).json({ error: { message: 'Failed to dispatch email.' } });
     }
   });
 
@@ -258,44 +444,50 @@ async function startServer() {
   app.get('/api/sync/events', (req, res) => {
     const user = getSessionUser(req);
     if (!user) {
-      res.json({ events: [] });
+      res.status(401).json({ error: { message: 'Unauthenticated.' } });
       return;
     }
     const events = authService.getUserEvents(user.id);
     res.json({ events });
   });
 
-  app.post('/api/sync/events', (req, res) => {
+  app.post('/api/sync/events', rateLimiters.syncWrite, syncJsonParser, (req, res) => {
     const user = getSessionUser(req);
     if (!user) {
       res.status(401).json({ error: { message: 'Unauthenticated.' } });
       return;
     }
-    if (Array.isArray(req.body.events)) {
-      authService.saveUserEvents(user.id, req.body.events);
+    const validation = validateSyncedEventsPayload(req.body?.events);
+    if (!validation.ok) {
+      res.status(400).json({ error: { message: validation.message } });
+      return;
     }
+    authService.saveUserEvents(user.id, validation.events);
     res.json({ success: true });
   });
 
   app.get('/api/sync/preferences', (req, res) => {
     const user = getSessionUser(req);
     if (!user) {
-      res.json({ preferences: {} });
+      res.status(401).json({ error: { message: 'Unauthenticated.' } });
       return;
     }
     const prefs = authService.getUserPreferences(user.id);
     res.json({ preferences: prefs });
   });
 
-  app.post('/api/sync/preferences', (req, res) => {
+  app.post('/api/sync/preferences', rateLimiters.syncWrite, syncJsonParser, (req, res) => {
     const user = getSessionUser(req);
     if (!user) {
       res.status(401).json({ error: { message: 'Unauthenticated.' } });
       return;
     }
-    if (req.body.preferences && typeof req.body.preferences === 'object') {
-      authService.saveUserPreferences(user.id, req.body.preferences);
+    const validation = validateSyncedPreferencesPayload(req.body?.preferences);
+    if (!validation.ok) {
+      res.status(400).json({ error: { message: validation.message } });
+      return;
     }
+    authService.saveUserPreferences(user.id, validation.preferences);
     res.json({ success: true });
   });
 
@@ -361,7 +553,10 @@ async function startServer() {
     auckland: { lat: -36.8485, lng: 174.7633, name: 'Auckland, New Zealand' },
   };
 
-  async function geocodeWithOpenMeteo(address: string, latRaw: string, lngRaw: string) {
+  async function geocodeWithOpenMeteo(
+    address: string,
+    coords: { lat: number; lng: number } | null
+  ) {
     if (address) {
       const candidates = [address, address.split(',')[0].trim()].filter(
         (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
@@ -369,11 +564,10 @@ async function startServer() {
       for (const candidate of candidates) {
         try {
           const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(candidate)}&count=3&language=en&format=json`;
-          const gRes = await fetch(geoUrl);
+          const gRes = await fetch(geoUrl, { signal: AbortSignal.timeout(5000) });
           if (gRes.ok) {
             const gData = (await gRes.json().catch(() => ({}))) as any;
             if (gData?.results?.length > 0) {
-              // Prefer result matching country/region text if present in address
               const lowerAddr = address.toLowerCase();
               const item =
                 gData.results.find((r: any) =>
@@ -408,12 +602,12 @@ async function startServer() {
       return null;
     }
 
-    if (latRaw && lngRaw) {
-      const lat = Number(latRaw);
-      const lng = Number(lngRaw);
+    if (coords) {
+      const { lat, lng } = coords;
       try {
         const revRes = await fetch(
-          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(String(lat))}&longitude=${encodeURIComponent(String(lng))}&localityLanguage=en`
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(String(lat))}&longitude=${encodeURIComponent(String(lng))}&localityLanguage=en`,
+          { signal: AbortSignal.timeout(5000) }
         );
         if (revRes.ok) {
           const revData = (await revRes.json().catch(() => ({}))) as any;
@@ -443,11 +637,16 @@ async function startServer() {
     return null;
   }
 
-  async function fetchWeatherFromOpenMeteo(lat: number, lng: number, units: 'METRIC' | 'IMPERIAL', days: number) {
+  async function fetchWeatherFromOpenMeteo(
+    lat: number,
+    lng: number,
+    units: 'METRIC' | 'IMPERIAL',
+    days: number
+  ) {
     const isImp = units === 'IMPERIAL';
     const tempParam = isImp ? '&temperature_unit=fahrenheit&wind_speed_unit=mph' : '';
-    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=${Math.max(5, days)}${tempParam}`;
-    const omRes = await fetch(omUrl);
+    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(String(lat))}&longitude=${encodeURIComponent(String(lng))}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max&timezone=auto&forecast_days=${Math.max(5, days)}${tempParam}`;
+    const omRes = await fetch(omUrl, { signal: AbortSignal.timeout(6000) });
     if (!omRes.ok) return null;
 
     const omData = (await omRes.json().catch(() => ({}))) as any;
@@ -538,7 +737,7 @@ async function startServer() {
   /**
    * Server-side proxy for Geocoding (Google Maps Platform with seamless Open-Meteo fallback).
    */
-  app.get('/api/geocode', async (req, res) => {
+  app.get('/api/geocode', rateLimiters.externalProxy, async (req, res) => {
     const address = typeof req.query.address === 'string' ? req.query.address.trim() : '';
     const latRaw = typeof req.query.lat === 'string' ? req.query.lat.trim() : '';
     const lngRaw = typeof req.query.lng === 'string' ? req.query.lng.trim() : '';
@@ -553,6 +752,15 @@ async function startServer() {
       return;
     }
 
+    let coords: { lat: number; lng: number } | null = null;
+    if (!address) {
+      coords = parseCoordinates(latRaw, lngRaw);
+      if (!coords) {
+        res.status(400).json({ error: { message: 'Invalid latitude or longitude.' } });
+        return;
+      }
+    }
+
     const apiKey = getMapsApiKey();
     if (apiKey && apiKey !== 'MY_GOOGLE_MAPS_API_KEY') {
       const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
@@ -560,14 +768,8 @@ async function startServer() {
       url.searchParams.set('language', 'en');
       if (address) {
         url.searchParams.set('address', address);
-      } else {
-        const lat = Number(latRaw);
-        const lng = Number(lngRaw);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-          res.status(400).json({ error: { message: 'Invalid latitude or longitude.' } });
-          return;
-        }
-        url.searchParams.set('latlng', `${lat},${lng}`);
+      } else if (coords) {
+        url.searchParams.set('latlng', `${coords.lat},${coords.lng}`);
         url.searchParams.set('result_type', 'locality|administrative_area_level_1');
       }
 
@@ -575,12 +777,13 @@ async function startServer() {
         const upstream = await fetch(url.toString(), {
           method: 'GET',
           headers: { 'X-Goog-Maps-Solution-ID': GMP_ATTRIBUTION_ID },
+          signal: AbortSignal.timeout(5000),
         });
         const data = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;
 
         if (isQuotaError(upstream.status, data)) {
           res.status(429).json({
-            error: { status: 'RESOURCE_EXHAUSTED', message: 'Google Maps Platform quota exceeded.' },
+            error: { status: 'RESOURCE_EXHAUSTED', message: 'Location service quota exceeded.' },
           });
           return;
         }
@@ -609,39 +812,157 @@ async function startServer() {
             return;
           }
         }
-      } catch (err) {
-        console.warn('Google Geocode failed, falling back to Open-Meteo:', err);
+      } catch {
+        logSecurityEvent('warn', 'UPSTREAM_ERROR', 'Google Geocode failed, falling back to Open-Meteo', req);
       }
     }
 
-    const fallback = await geocodeWithOpenMeteo(address, latRaw, lngRaw);
+    const fallback = await geocodeWithOpenMeteo(address, coords);
     if (fallback) {
       res.json(fallback);
       return;
     }
 
     res.status(404).json({
-      error: { status: 'ZERO_RESULTS', message: `Could not find "${address}". Try a city name like London or New York.` },
+      error: { status: 'ZERO_RESULTS', message: 'Location not found. Try a city name like London or New York.' },
     });
   });
 
+  interface NormalizedWeatherAlert {
+    id: string;
+    event: string;
+    headline: string;
+    severity: 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown';
+    urgency: string | null;
+    certainty: string | null;
+    description: string;
+    instruction: string | null;
+    areaDesc: string | null;
+    effective: string | null;
+    expires: string | null;
+    senderName: string | null;
+    sourceUrl: string | null;
+  }
+
+  function normalizeSeverity(raw?: string): NormalizedWeatherAlert['severity'] {
+    const val = (raw || '').toUpperCase();
+    if (val.includes('EXTREME')) return 'Extreme';
+    if (val.includes('SEVERE')) return 'Severe';
+    if (val.includes('MODERATE')) return 'Moderate';
+    if (val.includes('MINOR')) return 'Minor';
+    return 'Unknown';
+  }
+
+  async function fetchSevereWeatherAlerts(
+    lat: number,
+    lng: number,
+    apiKey?: string
+  ): Promise<NormalizedWeatherAlert[]> {
+    const alerts: NormalizedWeatherAlert[] = [];
+
+    if (apiKey && apiKey !== 'MY_GOOGLE_MAPS_API_KEY') {
+      try {
+        const alertUrl = new URL('https://weather.googleapis.com/v1/publicAlerts:lookup');
+        alertUrl.searchParams.set('key', apiKey);
+        alertUrl.searchParams.set('location.latitude', String(lat));
+        alertUrl.searchParams.set('location.longitude', String(lng));
+        alertUrl.searchParams.set('languageCode', 'en');
+        const aResp = await fetch(alertUrl.toString(), {
+          method: 'GET',
+          headers: { 'X-Goog-Maps-Solution-ID': GMP_ATTRIBUTION_ID },
+          signal: AbortSignal.timeout(4500),
+        });
+        if (aResp.ok) {
+          const aData = (await aResp.json().catch(() => ({}))) as any;
+          const list = Array.isArray(aData?.weatherAlerts) ? aData.weatherAlerts : [];
+          for (const item of list) {
+            const eventTitle =
+              item?.alertTitle?.text ||
+              item?.eventType ||
+              'Severe Weather Alert';
+            const headline =
+              item?.headline?.text ||
+              item?.alertTitle?.text ||
+              eventTitle;
+            const description =
+              item?.description?.text ||
+              item?.instruction?.text ||
+              'Active weather advisory issued for this area.';
+            alerts.push({
+              id: String(item?.alertId || `gmp-${alerts.length}-${Date.now()}`),
+              event: String(eventTitle).slice(0, 200),
+              headline: String(headline).slice(0, 300),
+              severity: normalizeSeverity(item?.severity),
+              urgency: item?.urgency ? String(item.urgency).slice(0, 60) : null,
+              certainty: item?.certainty ? String(item.certainty).slice(0, 60) : null,
+              description: String(description).slice(0, 2500),
+              instruction: item?.instruction?.text ? String(item.instruction.text).slice(0, 1000) : null,
+              areaDesc: item?.areaName ? String(item.areaName).slice(0, 300) : null,
+              effective: item?.startTime || null,
+              expires: item?.expirationTime || null,
+              senderName: String(item?.dataSource?.publisher || item?.senderName || 'Official Weather Authority').slice(0, 160),
+              sourceUrl: sanitizePublicHttpUrl(item?.dataSource?.authorityUri, true),
+            });
+          }
+        }
+      } catch {
+        // Optional region-dependent endpoint
+      }
+    }
+
+    const inUsBounds = lat >= 17 && lat <= 72 && lng >= -180 && lng <= -64;
+    if (alerts.length === 0 && inUsBounds) {
+      try {
+        const nwsUrl = `https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lng.toFixed(4)}`;
+        const nwsResp = await fetch(nwsUrl, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/geo+json',
+            'User-Agent': 'Calander.Q/1.0 (weather-alerts)',
+          },
+          signal: AbortSignal.timeout(4500),
+        });
+        if (nwsResp.ok) {
+          const nwsData = (await nwsResp.json().catch(() => ({}))) as any;
+          const features = Array.isArray(nwsData?.features) ? nwsData.features : [];
+          for (const feat of features.slice(0, 5)) {
+            const props = feat?.properties;
+            if (!props) continue;
+            alerts.push({
+              id: String(props.id || feat.id || `nws-${alerts.length}`),
+              event: String(props.event || 'Weather Advisory').slice(0, 200),
+              headline: String(props.headline || props.event || 'Active Weather Alert').slice(0, 300),
+              severity: normalizeSeverity(props.severity),
+              urgency: props.urgency ? String(props.urgency).slice(0, 60) : null,
+              certainty: props.certainty ? String(props.certainty).slice(0, 60) : null,
+              description: String(props.description || '').trim().slice(0, 2500),
+              instruction: props.instruction ? String(props.instruction).trim().slice(0, 1000) : null,
+              areaDesc: props.areaDesc ? String(props.areaDesc).slice(0, 300) : null,
+              effective: props.effective || props.onset || null,
+              expires: props.expires || props.ends || null,
+              senderName: String(props.senderName || 'National Weather Service').slice(0, 160),
+              sourceUrl: sanitizePublicHttpUrl(props['@id'] || 'https://www.weather.gov', true),
+            });
+          }
+        }
+      } catch {
+        // Ignore network/region errors gracefully
+      }
+    }
+
+    return alerts;
+  }
+
   /**
-   * Server-side proxy for Weather (Google Maps Weather API with reliable Open-Meteo fallback).
+   * Server-side proxy for Weather (Google Maps Weather API with reliable Open-Meteo fallback + Severe Alerts).
    */
-  app.get('/api/weather', async (req, res) => {
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
-    if (
-      !Number.isFinite(lat) ||
-      !Number.isFinite(lng) ||
-      lat < -90 ||
-      lat > 90 ||
-      lng < -180 ||
-      lng > 180
-    ) {
+  app.get('/api/weather', rateLimiters.externalProxy, async (req, res) => {
+    const coords = parseCoordinates(req.query.lat, req.query.lng);
+    if (!coords) {
       res.status(400).json({ error: { message: 'Invalid latitude or longitude.' } });
       return;
     }
+    const { lat, lng } = coords;
 
     const units: 'METRIC' | 'IMPERIAL' = req.query.units === 'IMPERIAL' ? 'IMPERIAL' : 'METRIC';
     const rawDays = Number(req.query.days ?? 5);
@@ -650,6 +971,8 @@ async function startServer() {
       : 5;
 
     const apiKey = getMapsApiKey();
+    const alertsPromise = fetchSevereWeatherAlerts(lat, lng, apiKey);
+
     if (apiKey && apiKey !== 'MY_GOOGLE_MAPS_API_KEY') {
       const currentUrl = new URL('https://weather.googleapis.com/v1/currentConditions:lookup');
       currentUrl.searchParams.set('key', apiKey);
@@ -668,8 +991,8 @@ async function startServer() {
       const headers = { 'X-Goog-Maps-Solution-ID': GMP_ATTRIBUTION_ID };
       try {
         const [currentResp, forecastResp] = await Promise.all([
-          fetch(currentUrl.toString(), { method: 'GET', headers }),
-          fetch(forecastUrl.toString(), { method: 'GET', headers }),
+          fetch(currentUrl.toString(), { method: 'GET', headers, signal: AbortSignal.timeout(5500) }),
+          fetch(forecastUrl.toString(), { method: 'GET', headers, signal: AbortSignal.timeout(5500) }),
         ]);
 
         const [currentData, forecastData] = await Promise.all([
@@ -682,32 +1005,37 @@ async function startServer() {
           isQuotaError(forecastResp.status, forecastData)
         ) {
           res.status(429).json({
-            error: { status: 'RESOURCE_EXHAUSTED', message: 'Google Maps Platform Weather API quota exceeded.' },
+            error: { status: 'RESOURCE_EXHAUSTED', message: 'Weather service quota exceeded.' },
           });
           return;
         }
 
         if (currentResp.ok) {
+          const alerts = await alertsPromise;
           res.json({
             current: currentData,
             forecast: forecastResp.ok ? forecastData : { forecastDays: [] },
+            alerts,
             fetchedAt: Date.now(),
           });
           return;
         }
-      } catch (err) {
-        console.warn('Google Weather API failed, falling back to Open-Meteo:', err);
+      } catch {
+        logSecurityEvent('warn', 'UPSTREAM_ERROR', 'Google Weather API failed, falling back to Open-Meteo', req);
       }
     }
 
     try {
-      const omPayload = await fetchWeatherFromOpenMeteo(lat, lng, units, days);
+      const [omPayload, alerts] = await Promise.all([
+        fetchWeatherFromOpenMeteo(lat, lng, units, days),
+        alertsPromise,
+      ]);
       if (omPayload) {
-        res.json(omPayload);
+        res.json({ ...omPayload, alerts });
         return;
       }
-    } catch (err) {
-      console.warn('Open-Meteo weather fetch error:', err);
+    } catch {
+      logSecurityEvent('warn', 'UPSTREAM_ERROR', 'Open-Meteo weather fetch error', req);
     }
 
     res.status(503).json({
@@ -716,18 +1044,18 @@ async function startServer() {
   });
 
   // Landing page waitlist sign-up endpoint
-  app.post('/api/waitlist', (req, res) => {
+  app.post('/api/waitlist', rateLimiters.waitlist, waitlistJsonParser, (req, res) => {
     try {
-      const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-      if (!rawEmail || !emailRegex.test(rawEmail) || rawEmail.length > 254) {
+      const body = stripDangerousKeys((req.body || {}) as Record<string, unknown>);
+      const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!isValidEmail(rawEmail)) {
         res.status(400).json({ error: { message: 'Please enter a valid email address.' } });
         return;
       }
 
-      const dataDir = path.resolve(__dirname, 'data');
+      const dataDir = path.resolve(__dirname, '.data');
       const waitlistFile = path.join(dataDir, 'waitlist.json');
-      fs.mkdirSync(dataDir, { recursive: true });
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 
       let entries: Array<{ email: string; joinedAt: string }> = [];
       if (fs.existsSync(waitlistFile)) {
@@ -740,77 +1068,194 @@ async function startServer() {
       }
 
       const alreadyJoined = entries.some((entry) => entry.email === rawEmail);
-      if (!alreadyJoined) {
+      if (!alreadyJoined && entries.length < REQUEST_LIMITS.maxWaitlistEntries) {
         entries.push({ email: rawEmail, joinedAt: new Date().toISOString() });
-        fs.writeFileSync(waitlistFile, JSON.stringify(entries, null, 2), 'utf8');
+        const tmpFile = `${waitlistFile}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+        fs.writeFileSync(tmpFile, JSON.stringify(entries, null, 2), { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(tmpFile, waitlistFile);
       }
 
       res.json({
         success: true,
-        alreadyJoined,
         email: rawEmail,
       });
-    } catch (err) {
-      console.error('Waitlist signup error:', err);
+    } catch {
+      logSecurityEvent('error', 'SERVER_ERROR', 'Waitlist signup persistence error', req);
       res.status(500).json({ error: { message: 'Unable to save waitlist signup right now.' } });
     }
   });
 
-  // Compiled Desktop Installer Downloads (e.g. calander-q-setup-windows-amd64.exe)
+  // Compiled Desktop Installer Downloads (strict allowlist + path confinement + rate limit)
   const releaseDir = path.resolve(__dirname, 'release');
-  app.get('/api/downloads/available', (_req, res) => {
-    const winExe = 'calander-q-setup-windows-amd64.exe';
-    const winPath = path.join(releaseDir, winExe);
-    const hasWinExe = fs.existsSync(winPath);
+  const findFirstAvailablePackage = (candidates: string[]) => {
+    for (const filename of candidates) {
+      const filePath = resolveConfinedFile(releaseDir, filename);
+      if (filePath && fs.existsSync(filePath)) {
+        return {
+          filename,
+          url: `/downloads/${filename}`,
+          sizeBytes: fs.statSync(filePath).size,
+          ext: path.extname(filename).toLowerCase(),
+        };
+      }
+    }
+    return null;
+  };
+
+  app.get('/api/downloads/available', rateLimiters.downloads, (_req, res) => {
     res.json({
-      windows: hasWinExe
-        ? {
-            filename: winExe,
-            url: `/downloads/${winExe}`,
-            sizeBytes: fs.statSync(winPath).size,
-          }
-        : null,
+      windows: findFirstAvailablePackage([
+        'calander-q-setup-windows-amd64.exe',
+        'calander-q-windows-amd64.zip',
+      ]),
+      macos: findFirstAvailablePackage([
+        'calander-q-setup-macos-arm64.dmg',
+        'calander-q-macos-arm64.zip',
+        'calander-q-setup-macos-x64.dmg',
+        'calander-q-macos-x64.zip',
+      ]),
+      linux: findFirstAvailablePackage([
+        'calander-q-linux-x86_64.AppImage',
+        'calander-q-linux-amd64.deb',
+      ]),
     });
   });
 
-  app.get('/downloads/:filename', (req, res) => {
-    const safeName = path.basename(req.params.filename || '');
-    if (!safeName || !/\.(exe|msi|dmg|AppImage|deb|zip|apk)$/i.test(safeName)) {
-      res.status(404).send('Installer not found.');
+  app.get('/downloads/:filename', rateLimiters.downloads, (req, res) => {
+    const requested = req.params.filename || '';
+    if (!ALLOWED_DOWNLOAD_FILENAMES.has(requested)) {
+      logSecurityEvent('warn', 'FILE_ACCESS_DENIED', `Rejected unauthorized download request: ${requested.slice(0, 64)}`, req);
+      res.status(404).type('text/plain').send('File not found.');
       return;
     }
-    const filePath = path.join(releaseDir, safeName);
-    if (!fs.existsSync(filePath)) {
-      res.status(404).send('Installer not built yet. Run npm run desktop:build.');
+
+    const confinedPath = resolveConfinedFile(releaseDir, requested);
+    if (!confinedPath || !fs.existsSync(confinedPath)) {
+      res.status(404).type('text/plain').send('Installer is currently unavailable.');
       return;
     }
-    res.download(filePath, safeName);
+
+    const stat = fs.statSync(confinedPath);
+    const totalSize = stat.size;
+    const ext = path.extname(requested).toLowerCase();
+    const contentType = DOWNLOAD_CONTENT_TYPES[ext] || 'application/octet-stream';
+    const MAX_CHUNK_BYTES = 16 * 1024 * 1024; // Stay safely under Cloud Run 32 MiB HTTP response limit
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Total-Size', String(totalSize));
+
+    // Support explicit ?start=&end= chunked downloads (immune to proxy Range stripping)
+    const startParam = req.query.start;
+    const endParam = req.query.end;
+    if (typeof startParam === 'string' && typeof endParam === 'string') {
+      const start = Number(startParam);
+      const end = Math.min(Number(endParam), totalSize - 1);
+      if (
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 0 ||
+        end < start ||
+        start >= totalSize ||
+        end - start + 1 > MAX_CHUNK_BYTES
+      ) {
+        res.status(416).json({ error: { message: 'Invalid byte range requested.' } });
+        return;
+      }
+
+      const chunkLength = end - start + 1;
+      res.status(200);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Length', String(chunkLength));
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+      res.setHeader('Cache-Control', 'no-store');
+      fs.createReadStream(confinedPath, { start, end }).pipe(res);
+      return;
+    }
+
+    // Standard HTTP Range header support
+    const rangeHeader = req.headers.range;
+    if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+      const parts = rangeHeader.replace(/^bytes=/, '').split('-');
+      const start = Number(parts[0]);
+      const requestedEnd = parts[1] ? Number(parts[1]) : Math.min(start + MAX_CHUNK_BYTES - 1, totalSize - 1);
+      const end = Math.min(requestedEnd, totalSize - 1, start + MAX_CHUNK_BYTES - 1);
+      if (
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 0 ||
+        end < start ||
+        start >= totalSize
+      ) {
+        res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
+        return;
+      }
+
+      const chunkLength = end - start + 1;
+      res.status(206);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', String(chunkLength));
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+      res.setHeader('Content-Disposition', `attachment; filename="${requested}"`);
+      fs.createReadStream(confinedPath, { start, end }).pipe(res);
+      return;
+    }
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${requested}"`);
+    res.sendFile(confinedPath);
   });
 
-  // ==================== PYTHON BACKEND & AI PROXY ====================
+  // ==================== PYTHON BACKEND HEALTH PROXY ====================
   startPythonBackend();
 
-  const proxyToPython = async (req: express.Request, res: express.Response) => {
+  app.get('/api/python/health', defaultJsonParser, async (req, res) => {
     try {
-      const targetUrl = `http://127.0.0.1:${PYTHON_PORT}${req.originalUrl}`;
-      const init: RequestInit = {
-        method: req.method,
-        headers: { 'Content-Type': 'application/json' },
-      };
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        init.body = JSON.stringify(req.body ?? {});
-      }
-      const upstream = await fetch(targetUrl, init);
+      const targetUrl = `http://127.0.0.1:${PYTHON_PORT}/api/python/health`;
+      const upstream = await fetch(targetUrl, {
+        method: 'GET',
+        signal: AbortSignal.timeout(4000),
+      });
       const text = await upstream.text();
       res.status(upstream.status);
-      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.send(text);
     } catch {
-      res.status(503).json({ error: { message: 'Python backend is starting up. Please retry in a moment.' } });
+      res.status(503).json({ error: { message: 'Internal service is starting up. Please retry shortly.' } });
     }
-  };
+  });
 
-  app.all('/api/python/*', proxyToPython);
+  // Reject any unknown /api/* route cleanly with JSON 404 (prevents SPA HTML leakage on API paths)
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: { message: 'API endpoint not found.' } });
+  });
+
+  // Malformed JSON / oversized payload / unhandled error middleware (never expose stack traces)
+  app.use(
+    (
+      err: any,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!err) {
+        next();
+        return;
+      }
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        logSecurityEvent('warn', 'INVALID_INPUT', 'Rejected oversized request body', req);
+        res.status(413).json({ error: { message: 'Request payload is too large.' } });
+        return;
+      }
+      if (err instanceof SyntaxError && 'body' in err) {
+        logSecurityEvent('warn', 'INVALID_INPUT', 'Rejected malformed JSON payload', req);
+        res.status(400).json({ error: { message: 'Malformed JSON request body.' } });
+        return;
+      }
+      logSecurityEvent('error', 'SERVER_ERROR', err?.message || 'Unhandled server error', req);
+      res.status(500).json({ error: { message: 'An unexpected server error occurred.' } });
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -829,7 +1274,7 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
+      app.use(express.static(distDir, { dotfiles: 'ignore' }));
       app.get('*', (_req, res) => {
         res.sendFile(path.join(distDir, 'index.html'));
       });
@@ -837,7 +1282,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`calendar.q server running on http://0.0.0.0:${PORT}`);
+    console.log(`Calander.Q server running on http://0.0.0.0:${PORT}`);
   });
 }
 

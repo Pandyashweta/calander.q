@@ -80,23 +80,32 @@ function generateSalt(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function getSessionStorage(): Storage | null {
-  if (typeof window === 'undefined') return null;
-  // On the main website, store session only in sessionStorage; in downloaded app, persist in localStorage
-  return isLocalModeAllowed() ? window.localStorage : window.sessionStorage;
+// Strict in-memory token cache for web sessions (never written to localStorage/sessionStorage on website)
+let inMemoryWebToken: string | null = null;
+let inMemoryWebUser: UserAccount | null = null;
+
+function getLocalAppStorage(): Storage | null {
+  if (typeof window === 'undefined' || !isLocalModeAllowed()) return null;
+  return window.localStorage;
 }
 
 export function getStoredToken(): string | null {
+  if (!isLocalModeAllowed()) {
+    return inMemoryWebToken;
+  }
   try {
-    return getSessionStorage()?.getItem(SESSION_TOKEN_KEY) ?? null;
+    return getLocalAppStorage()?.getItem(SESSION_TOKEN_KEY) ?? null;
   } catch {
     return null;
   }
 }
 
 export function getStoredUser(): UserAccount | null {
+  if (!isLocalModeAllowed()) {
+    return inMemoryWebUser;
+  }
   try {
-    const raw = getSessionStorage()?.getItem(SESSION_USER_KEY);
+    const raw = getLocalAppStorage()?.getItem(SESSION_USER_KEY);
     return raw ? (JSON.parse(raw) as UserAccount) : null;
   } catch {
     return null;
@@ -104,8 +113,20 @@ export function getStoredUser(): UserAccount | null {
 }
 
 export function setStoredSession(user: UserAccount | null, token: string | null): void {
+  if (!isLocalModeAllowed()) {
+    inMemoryWebUser = user;
+    inMemoryWebToken = user ? token : null;
+    // Purge any legacy web sessionStorage entries if present
+    try {
+      window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      window.sessionStorage.removeItem(SESSION_USER_KEY);
+    } catch {
+      // ignore
+    }
+    return;
+  }
   try {
-    const store = getSessionStorage();
+    const store = getLocalAppStorage();
     if (!store) return;
     if (token && user) {
       store.setItem(SESSION_TOKEN_KEY, token);
@@ -128,12 +149,17 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'CalanderQ',
     ...((init?.headers as Record<string, string>) || {}),
   };
   if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const resp = await fetch(url, { ...init, headers });
+  const resp = await fetch(url, {
+    credentials: 'same-origin',
+    ...init,
+    headers,
+  });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     throw new Error(data?.error?.message || `Request failed (${resp.status})`);
@@ -231,14 +257,18 @@ export async function oauthApi(
   email: string,
   name: string,
   provider: 'google' | 'apple',
-  avatar?: string
+  avatar?: string,
+  idToken?: string
 ): Promise<AuthResponse> {
   const cleanEmail = email.trim().toLowerCase();
 
   if (!isLocalModeAllowed()) {
+    if (!idToken) {
+      throw new Error('Verified identity token is required for OAuth sign-in.');
+    }
     const res = await apiJson<AuthResponse>('/api/auth/oauth', {
       method: 'POST',
-      body: JSON.stringify({ email: cleanEmail, name: name.trim(), provider, avatar }),
+      body: JSON.stringify({ provider, name: name.trim(), idToken }),
     });
     setStoredSession(res.user, res.token);
     return res;
@@ -272,13 +302,10 @@ export async function oauthApi(
 }
 
 export async function fetchCurrentAccount(): Promise<UserAccount | null> {
-  const token = getStoredToken();
-  if (!token) return null;
-
   if (!isLocalModeAllowed()) {
     try {
       const res = await apiJson<{ user: UserAccount }>('/api/auth/me');
-      setStoredSession(res.user, token);
+      setStoredSession(res.user, getStoredToken());
       return res.user;
     } catch {
       setStoredSession(null, null);
@@ -286,12 +313,13 @@ export async function fetchCurrentAccount(): Promise<UserAccount | null> {
     }
   }
 
+  const token = getStoredToken();
+  if (!token) return null;
   return getStoredUser();
 }
 
 export async function logoutApi(): Promise<void> {
-  const token = getStoredToken();
-  if (!isLocalModeAllowed() && token) {
+  if (!isLocalModeAllowed()) {
     try {
       await apiJson('/api/auth/logout', { method: 'POST' });
     } catch {
@@ -382,7 +410,7 @@ export async function deleteAccountApi(): Promise<boolean> {
 }
 
 export async function fetchSyncedEventsApi(): Promise<CalendarEvent[]> {
-  if (!getStoredToken()) return [];
+  if (!getStoredToken() && !getStoredUser()) return [];
   try {
     const res = await apiJson<{ events: CalendarEvent[] }>('/api/sync/events');
     return Array.isArray(res.events) ? res.events : [];
@@ -392,7 +420,7 @@ export async function fetchSyncedEventsApi(): Promise<CalendarEvent[]> {
 }
 
 export async function saveSyncedEventsApi(events: CalendarEvent[]): Promise<void> {
-  if (!getStoredToken()) return;
+  if (!getStoredToken() && !getStoredUser()) return;
   try {
     await apiJson('/api/sync/events', {
       method: 'POST',
@@ -404,7 +432,7 @@ export async function saveSyncedEventsApi(events: CalendarEvent[]): Promise<void
 }
 
 export async function fetchSyncedPreferencesApi(): Promise<Record<string, unknown>> {
-  if (!getStoredToken()) return {};
+  if (!getStoredToken() && !getStoredUser()) return {};
   try {
     const res = await apiJson<{ preferences: Record<string, unknown> }>('/api/sync/preferences');
     return res.preferences && typeof res.preferences === 'object' ? res.preferences : {};
@@ -414,7 +442,7 @@ export async function fetchSyncedPreferencesApi(): Promise<Record<string, unknow
 }
 
 export async function saveSyncedPreferencesApi(preferences: Record<string, unknown>): Promise<void> {
-  if (!getStoredToken()) return;
+  if (!getStoredToken() && !getStoredUser()) return;
   try {
     await apiJson('/api/sync/preferences', {
       method: 'POST',

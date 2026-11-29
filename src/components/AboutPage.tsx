@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
-import { ArrowLeft, Compass, Globe, HardDrive, Layers, Sparkles } from 'lucide-react';
+import { ArrowLeft, CloudSun, Globe, HardDrive, Layers, Sparkles } from 'lucide-react';
 import { WORLD_CALENDAR_SYSTEMS } from '../data/worldCalendars';
 import { LegalDocId } from './LegalModal';
 import { LandingFooter } from './LandingFooter';
@@ -14,26 +14,26 @@ interface AboutPageProps {
 }
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
-const LANDSCAPE_BACKDROP = '/images/landscape-backdrop.jpg';
+const LANDSCAPE_BACKDROP = '/src/assets/images/landing_backdrop_alpine_1795942822452.jpg';
 
 const PRINCIPLES = [
   {
     icon: Layers,
-    title: 'Calm full-month default',
+    title: 'Calm, uncluttered default',
     description:
-      'Every workspace opens to a quiet full-month grid with only your auto-detected regional holidays active—never overwhelming you with dozens of noisy layers.',
+      'Every workspace opens to a quiet full-month grid with zero calendars pre-selected beforehand - so you only turn on the exact traditions and holidays you want.',
   },
   {
     icon: Globe,
     title: `${WORLD_CALENDAR_SYSTEMS.length} cultural & historical systems`,
     description:
-      'Built-in mathematical conversions across Gujarati Vikram Samvat, Hindu Panchang, Islamic Hijri, Hebrew, Chinese Lunar, Persian, Japanese, and more.',
+      'Built-in mathematical conversions across Hindu Panchang, Vikram Samvat, Islamic Hijri, Hebrew, Chinese, Mayan, Ethiopian, Persian, European, Pacific, and liturgical calendars.',
   },
   {
-    icon: Compass,
-    title: 'Astronomy & live weather',
+    icon: CloudSun,
+    title: 'Severe weather alerts & world clocks',
     description:
-      'Lunar phases, golden hour, civil and astronomical twilight, upcoming eclipses, meteor showers, and multi-city forecasts built directly alongside your schedule.',
+      'Live forecasts, official severe weather warnings, and synchronized multi-city clocks with automatic meeting overlap windows built directly alongside your schedule.',
   },
   {
     icon: HardDrive,
@@ -86,7 +86,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 alt=""
                 className="w-5 h-5 object-contain shrink-0"
               />
-              <span>Calander.Q</span>
+              <span>
+                Calander<span className="text-[#B91C1C]">.Q</span>
+              </span>
             </button>
 
             <nav className="hidden md:flex items-center gap-7 text-[14px] font-normal text-[#858585]">
@@ -141,14 +143,16 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
             className="max-w-[780px]"
           >
-            <div className="text-[14px] font-mono text-[#858585]">// About Calander.Q</div>
+            <div className="text-[12px] font-medium uppercase tracking-[0.14em] text-[#858585]">
+              About Calander<span className="text-[#B91C1C]">.Q</span>
+            </div>
             <h1 className="mt-3 text-[36px] sm:text-[52px] font-medium tracking-[-0.03em] leading-[1.06]">
               <span className="text-white block">Built for every calendar.</span>
               <span className="text-[#858585] block">Designed for daily calm.</span>
             </h1>
             <p className="mt-4 text-[15px] sm:text-[16px] text-[#858585] max-w-[600px] leading-[1.5]">
-              Calander.Q unifies {WORLD_CALENDAR_SYSTEMS.length} cultural and astronomical
-              calendars in one quiet full-month workspace—so people working across regions,
+              Calander.Q unifies {WORLD_CALENDAR_SYSTEMS.length} cultural, regional, and historical
+              calendar systems in one quiet full-month workspace - so people working across regions,
               traditions, and time zones never have to juggle disconnected tools.
             </p>
 
@@ -205,7 +209,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             viewport={{ once: true, amount: 0.3 }}
             transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
           >
-            <div className="text-[14px] font-mono text-[#858585]">// Architecture</div>
+            <div className="text-[12px] font-medium uppercase tracking-[0.14em] text-[#858585]">
+              Architecture
+            </div>
             <h2 className="mt-3 text-[32px] sm:text-[40px] font-medium tracking-[-0.025em] leading-[1.15]">
               <span className="text-white block">Zero bloat.</span>
               <span className="text-[#858585] block">Precision at every scale.</span>

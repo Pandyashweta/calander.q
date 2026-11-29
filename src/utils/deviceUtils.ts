@@ -1,3 +1,5 @@
+import { sanitizeLauncherOrigin } from './security';
+
 export type DevicePlatform = 'macos' | 'windows' | 'linux' | 'ios' | 'android';
 
 export interface DeviceInfo {
@@ -168,7 +170,7 @@ function triggerFileDownload(filename: string, content: string, mimeType: string
  * Generates and downloads an OS-specific native app launcher file for Desktop.
  */
 export function downloadPlatformAppLauncher(platform: DevicePlatform, appOrigin: string) {
-  const cleanOrigin = appOrigin.replace(/\/$/, '');
+  const cleanOrigin = sanitizeLauncherOrigin(appOrigin);
   const calUrl = `${cleanOrigin}/?open=calendar`;
 
   if (platform === 'macos') {

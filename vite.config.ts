@@ -24,10 +24,10 @@ export default defineConfig(() => {
           id: '/',
           lang: 'en',
           dir: 'ltr',
-          name: 'Calander.Q — Universal Calendar',
+          name: 'Calander.Q',
           short_name: 'Calander.Q',
           description:
-            'Universal calendar platform with 33 world calendars, regional holidays, weather, and astronomy.',
+            'Universal calendar platform with 163 world calendars, regional holidays, live weather alerts, and world clocks.',
           start_url: '/?open=calendar',
           scope: '/',
           display: 'standalone',
@@ -123,14 +123,18 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^\/api\/.*/i,
+              urlPattern: /^\/api\/(auth|sync|email|waitlist)\b/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /^\/api\/(weather|geocode)\b/i,
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'api-cache',
+                cacheName: 'public-weather-api-cache',
                 networkTimeoutSeconds: 5,
                 expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 60 * 60,
+                  maxEntries: 30,
+                  maxAgeSeconds: 60 * 15,
                 },
               },
             },

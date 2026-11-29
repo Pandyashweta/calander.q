@@ -7,6 +7,11 @@ coverage/
 .DS_Store
 *.log
 .data/
+data/
+backups/
+*.pem
+*.key
+*.p12
 .env*
 !.env.example
 __pycache__/

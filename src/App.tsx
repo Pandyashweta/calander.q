@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Download,
   Home,
-  Moon,
   PanelLeft,
   PanelRight,
   Settings,
@@ -68,7 +67,6 @@ import {
   SettingsTab,
 } from './components/SettingsModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { AstronomyModal } from './components/AstronomyModal';
 import { AppDownloadHub } from './components/AppDownloadHub';
 import { LandingPage } from './components/LandingPage';
 import { OfflineSyncIndicator } from './components/OfflineSyncIndicator';
@@ -77,6 +75,8 @@ import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { AuthModal, AuthModalTab } from './components/AuthModal';
 import { LegalDocId, LegalModal } from './components/LegalModal';
 import { AboutPage } from './components/AboutPage';
+import { ToolsRouter } from './pages/tools/ToolsRouter';
+import { ToolSlug, getToolSlugFromPathname } from './services/tools/toolsRegistry';
 import {
   fetchCurrentAccount,
   fetchSyncedEventsApi,
@@ -99,42 +99,11 @@ import {
 } from './services/weatherService';
 
 const STORAGE_EVENTS_KEY = 'calendar_q_events_v3';
-const STORAGE_LAYERS_KEY = 'calendar_q_layers_v3';
+const STORAGE_LAYERS_KEY = 'calendar_q_layers_v4';
 const STORAGE_PREFS_KEY = 'calendar_q_prefs_v3';
 const STORAGE_THEME_KEY = 'calendar_q_theme_v1';
 
-type AppSurface = 'landing' | 'about' | 'download' | 'legal' | 'settings' | 'calendar';
-
-const SURFACE_TITLES: Record<AppSurface, string> = {
-  landing: 'Calander.Q — Universal Calendar, Holidays & Time',
-  about: 'About — Calander.Q',
-  download: 'Download App — Calander.Q',
-  legal: 'Legal & Privacy — Calander.Q',
-  settings: 'Settings — Calander.Q',
-  calendar: 'Calander - CalanderQ',
-};
-
-const LEGAL_DOC_TITLES: Record<LegalDocId, string> = {
-  privacy: 'Privacy Policy — Calander.Q',
-  terms: 'Terms of Service — Calander.Q',
-  cookies: 'Cookie Policy — Calander.Q',
-  'data-deletion': 'Data Deletion Policy — Calander.Q',
-  'account-deletion': 'Account Deletion — Calander.Q',
-  contact: 'Contact & Support — Calander.Q',
-  copyright: 'Copyright & IP Notice — Calander.Q',
-  licenses: 'Open-Source Licenses — Calander.Q',
-};
-
-const SETTINGS_TAB_TITLES: Record<SettingsTab, string> = {
-  festivals: 'Holidays & Local — Settings — Calander.Q',
-  world: 'World Calendars — Settings — Calander.Q',
-  display: 'Display & Weather — Settings — Calander.Q',
-  notifications: 'Notifications — Settings — Calander.Q',
-  sync: 'Calendar Sync (.ics) — Settings — Calander.Q',
-  shortcuts: 'Keyboard Shortcuts — Settings — Calander.Q',
-  google: 'Google Calendar — Settings — Calander.Q',
-  apps: 'Apps — Settings — Calander.Q',
-};
+type AppSurface = 'landing' | 'about' | 'download' | 'legal' | 'settings' | 'calendar' | 'tools';
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   day: 'Day',
@@ -146,6 +115,9 @@ const VIEW_LABELS: Record<ViewMode, string> = {
 
 function getInitialSurface(): AppSurface {
   if (typeof window === 'undefined') return 'landing';
+  if (getToolSlugFromPathname(window.location.pathname) !== null) {
+    return 'tools';
+  }
   const params = new URLSearchParams(window.location.search);
   const page = params.get('page');
   if (page === 'about') return 'about';
@@ -158,6 +130,10 @@ function getInitialSurface(): AppSurface {
 
 export default function App() {
   const [appSurface, setAppSurface] = useState<AppSurface>(getInitialSurface);
+  const [activeToolSlug, setActiveToolSlug] = useState<ToolSlug | 'directory'>(() => {
+    if (typeof window === 'undefined') return 'directory';
+    return getToolSlugFromPathname(window.location.pathname) || 'directory';
+  });
   const isOnline = useOnlineStatus();
 
   // Global dark mode preference persisted in localStorage
@@ -196,6 +172,7 @@ export default function App() {
       themeMeta.content =
         darkMode ||
         appSurface === 'landing' ||
+        appSurface === 'tools' ||
         appSurface === 'about' ||
         appSurface === 'download' ||
         appSurface === 'legal'
@@ -255,7 +232,7 @@ export default function App() {
   const [mobileViewOverride, setMobileViewOverride] = useState<ViewMode | null>(null);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
 
-  // Sync URL query cleanly when moving between surfaces
+  // Sync URL cleanly when moving between surfaces (resetting /tools path when leaving public tools)
   const navigateSurface = useCallback(
     (next: AppSurface, legalDoc?: LegalDocId, nextSettingsTab?: SettingsTab) => {
       setAppSurface(next);
@@ -264,11 +241,16 @@ export default function App() {
       if (typeof window === 'undefined') return;
       try {
         const url = new URL(window.location.href);
+        const wasOnTools = url.pathname.startsWith('/tools');
+        if (next !== 'tools') {
+          url.pathname = '/';
+        }
         url.searchParams.delete('open');
         url.searchParams.delete('page');
         url.searchParams.delete('install');
         url.searchParams.delete('doc');
         url.searchParams.delete('tab');
+        url.searchParams.delete('system');
         if (next === 'about') url.searchParams.set('page', 'about');
         else if (next === 'download') url.searchParams.set('page', 'download');
         else if (next === 'settings') {
@@ -278,13 +260,48 @@ export default function App() {
           url.searchParams.set('page', 'legal');
           if (legalDoc) url.searchParams.set('doc', legalDoc);
         } else if (next === 'calendar') url.searchParams.set('open', 'calendar');
-        window.history.replaceState({}, '', url.toString());
+        if (wasOnTools) {
+          window.history.pushState({}, '', url.toString());
+        } else {
+          window.history.replaceState({}, '', url.toString());
+        }
       } catch {
         // ignore sandboxed history restrictions
       }
     },
     []
   );
+
+  // Navigate to public website /tools or /tools/<slug> routes with clean browser history
+  const navigateToTools = useCallback((route: string = '/tools') => {
+    const cleanRoute = route.startsWith('/tools') ? route : '/tools';
+    const [pathOnly] = cleanRoute.split('?');
+    const resolvedSlug = getToolSlugFromPathname(pathOnly) || 'directory';
+    setActiveToolSlug(resolvedSlug);
+    setAppSurface('tools');
+    if (typeof window === 'undefined') return;
+    try {
+      window.history.pushState({}, '', cleanRoute);
+    } catch {
+      // ignore sandboxed history restrictions
+    }
+  }, []);
+
+  // Keep browser Back/Forward synced across /, /tools, and /tools/<slug>
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const toolMatch = getToolSlugFromPathname(window.location.pathname);
+      if (toolMatch !== null) {
+        setActiveToolSlug(toolMatch);
+        setAppSurface('tools');
+      } else {
+        setAppSurface(getInitialSurface());
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Automatic midnight detection & daylight saving update
   const todayRef = useRef(today);
@@ -324,7 +341,7 @@ export default function App() {
   );
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
-  // Clean v3 layer initialization: ONLY local holidays ('national-holidays') is checked by default
+  // Clean v4 layer initialization: zero calendars pre-selected beforehand
   const [layers, setLayers] = useState<CalendarLayer[]>(() => {
     if (isLocalModeAllowed()) {
       try {
@@ -468,7 +485,6 @@ export default function App() {
     const valid: SettingsTab[] = ['festivals', 'world', 'display', 'sync', 'shortcuts', 'google', 'apps'];
     return t && valid.includes(t) ? t : 'festivals';
   });
-  const [astronomyOpen, setAstronomyOpen] = useState(false);
   const { canInstall: pwaCanInstall, isInstalled: pwaIsInstalled } = usePWAInstall();
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -481,12 +497,8 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (appSurface === 'legal') {
-      document.title = LEGAL_DOC_TITLES[legalInitialDoc] || SURFACE_TITLES.legal;
-    } else if (appSurface === 'settings') {
-      document.title = SETTINGS_TAB_TITLES[settingsTab] || SURFACE_TITLES.settings;
-    } else {
-      document.title = SURFACE_TITLES[appSurface] || 'Calander.Q';
+    if (appSurface !== 'tools') {
+      document.title = 'Calander.Q';
     }
   }, [appSurface, legalInitialDoc, settingsTab]);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredUser());
@@ -524,14 +536,14 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2600);
   }, []);
 
-  // Enforce clean post-login state: Full Month view + ONLY Local Holidays selected
+  // Enforce clean post-login state: Full Month view + zero calendars pre-selected
   const applyCleanSignedInWorkspace = useCallback(() => {
     setViewMode('month');
     setMobileViewOverride(null);
     setLayers((prev) =>
       prev.map((l) => ({
         ...l,
-        visible: l.id === 'national-holidays',
+        visible: false,
       }))
     );
     setEnabledWorldCalendars([]);
@@ -814,7 +826,7 @@ export default function App() {
           const nonGoogle = prev
             .filter((l) => l.type !== 'google')
             .map((l) =>
-              isFreshSignIn ? { ...l, visible: l.id === 'national-holidays' } : l
+              isFreshSignIn ? { ...l, visible: false } : l
             );
           const prevVis = new Map(
             prev.filter((l) => l.type === 'google').map((l) => [l.id, l.visible])
@@ -972,8 +984,8 @@ export default function App() {
   );
 
   const anchorDayFestivals = useMemo(
-    () => getFestivalsForDate(anchorDate, visibleLayerIds, holidayRegion),
-    [anchorDate, visibleLayerIds, holidayRegion]
+    () => getFestivalsForDate(anchorDate, visibleLayerIds, holidayRegion, enabledWorldCalendars),
+    [anchorDate, visibleLayerIds, holidayRegion, enabledWorldCalendars]
   );
 
   const showGujaratiCalendar = visibleLayerIds.has('gujarati-calendar');
@@ -1430,7 +1442,6 @@ export default function App() {
       if (
         isInput ||
         activeModal ||
-        astronomyOpen ||
         pendingMutation ||
         authModalOpen
       ) {
@@ -1450,9 +1461,6 @@ export default function App() {
       } else if (key === 'g') {
         e.preventDefault();
         handleToggleLayer('gujarati-calendar');
-      } else if (key === 'a') {
-        e.preventDefault();
-        setAstronomyOpen(true);
       } else if (key === 's') {
         e.preventDefault();
         setShareMode((v) => !v);
@@ -1499,7 +1507,6 @@ export default function App() {
     appSurface,
     activeModal,
     settingsTab,
-    astronomyOpen,
     pendingMutation,
     authModalOpen,
     handleToday,
@@ -1580,6 +1587,7 @@ export default function App() {
           onOpenCalendar={() => navigateSurface('calendar')}
           onOpenLegal={(doc) => navigateSurface('legal', doc)}
           onOpenAbout={() => navigateSurface('about')}
+          onOpenTools={navigateToTools}
           showToast={showToast}
         />
 
@@ -1734,6 +1742,23 @@ export default function App() {
     );
   }
 
+  // ========= SURFACE 6A: PUBLIC CALENDAR TOOLS & UTILITIES (/tools & /tools/*) =========
+  if (appSurface === 'tools') {
+    return (
+      <ToolsRouter
+        activeSlug={activeToolSlug}
+        onNavigateTool={navigateToTools}
+        onNavigateHome={() => navigateSurface('landing')}
+        onOpenCalendar={() => navigateSurface('calendar')}
+        onOpenAbout={() => navigateSurface('about')}
+        onOpenDownloadHub={() => navigateSurface('download')}
+        onOpenLegal={(doc) => navigateSurface('legal', doc)}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+      />
+    );
+  }
+
   // ========= SURFACE 6: LANDING PAGE =========
   if (appSurface === 'landing') {
     return (
@@ -1747,6 +1772,7 @@ export default function App() {
           onOpenDownloadHub={() => navigateSurface('download')}
           onOpenAbout={() => navigateSurface('about')}
           onOpenLegal={(doc) => navigateSurface('legal', doc)}
+          onOpenTools={navigateToTools}
           showToast={showToast}
         />
 
@@ -1866,7 +1892,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateSurface('landing')}
-                title="Back to calendar.q overview"
+                title="Back to Calander.Q overview"
                 aria-label="Back to overview"
                 className="p-1.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
               >
@@ -1923,7 +1949,7 @@ export default function App() {
               )}
             </div>
 
-            {/* Right: Offline/Local Sync Indicator, Astronomy, Apps, View Switcher, Side Panel */}
+            {/* Right: Offline/Local Sync Indicator, Apps, View Switcher, Side Panel */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <OfflineSyncIndicator
                 isOnline={isOnline}
@@ -1935,18 +1961,6 @@ export default function App() {
                   }
                 }}
               />
-
-              {/* Separate Dedicated Astronomy Button (replaces cramped sidebar tab) */}
-              <button
-                type="button"
-                onClick={() => setAstronomyOpen(true)}
-                title="Astronomy, Moon Phase, Eclipses & Meteor Showers (A)"
-                aria-label="Open Astronomy Almanac"
-                className="h-[30px] px-2 sm:px-2.5 rounded-[6px] border border-[#E4E4E4] dark:border-[#2C2C34] bg-white dark:bg-[#18181D] hover:bg-[#F5F5F5] dark:hover:bg-[#23232A] text-[12px] font-medium text-[#3A3A3A] dark:text-[#E4E4E7] hover:text-[#1A1A1A] dark:hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
-              >
-                <Moon className="w-3.5 h-3.5 text-[#525252] dark:text-[#A1A1AA]" />
-                <span className="hidden md:inline">Astronomy</span>
-              </button>
 
               {/* Device-Aware Desktop & Mobile App Hub */}
               {!pwaIsInstalled && (
@@ -2213,20 +2227,6 @@ export default function App() {
         onSetSecondaryTz={setSecondaryTz}
       />
 
-      {/* Dedicated Astronomy & Celestial Almanac Modal */}
-      <AstronomyModal
-        open={astronomyOpen}
-        anchorDate={anchorDate}
-        locationName={weatherData?.location.name || weatherLocationQuery}
-        lat={weatherData?.location.lat}
-        lng={weatherData?.location.lng}
-        onClose={() => setAstronomyOpen(false)}
-        onJumpToDate={(d) => {
-          setAnchorDate(d);
-          setAstronomyOpen(false);
-        }}
-      />
-
       {/* Local-First Device Account + Real Google Authentication Modal */}
       <AuthModal
         open={authModalOpen}
@@ -2242,7 +2242,9 @@ export default function App() {
       {/* Footer Copyright Banner */}
       <footer className="h-[26px] px-3 bg-[#FAFAFA] dark:bg-[#111114] border-t border-[#EFEFEF] dark:border-[#242429] flex items-center justify-between text-[11px] text-[#8C8C8C] dark:text-[#71717A] shrink-0 select-none transition-colors">
         <div className="flex items-center gap-2">
-          <span>© 2026 Calander.Q</span>
+          <span>
+            © 2026 Calander<span className="text-[#991B1B] dark:text-[#B91C1C] font-semibold">.Q</span>
+          </span>
           <span className="hidden md:inline text-[#D4D4D4] dark:text-[#3F3F46]">·</span>
           <span className="hidden md:inline text-[#A0A0A0] dark:text-[#71717A]">
             {pwaIsInstalled ? 'Downloaded App · Offline & Local Ready' : 'Universal Calendar'}

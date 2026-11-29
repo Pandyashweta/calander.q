@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
   Calendar,
@@ -48,6 +49,7 @@ import {
   parseDateKey,
 } from '../utils/dateUtils';
 import {
+  WORLD_CALENDAR_GROUPS,
   WORLD_CALENDAR_SYSTEMS,
   convertToWorldCalendar,
 } from '../data/worldCalendars';
@@ -71,8 +73,9 @@ import {
   WeatherBundle,
   WeatherUnits,
   formatTempRounded,
+  getHighestAlertSeverity,
 } from '../services/weatherService';
-import { WeatherConditionIcon } from './WeatherWidget';
+import { SevereWeatherAlertsList, WeatherConditionIcon } from './WeatherWidget';
 import { SettingsTab } from './SettingsModal';
 
 export type RightPanelTab = 'agenda' | 'weather-time' | 'converter' | 'timer';
@@ -365,41 +368,69 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     >
       {/* Clean Top Bar: Compact Weather trigger + Settings + Account */}
       <div className="h-[44px] px-3.5 border-b border-[#EBEBEB] dark:border-[#242429] flex items-center justify-between gap-2 shrink-0 bg-[#FBFBFB] dark:bg-[#111114]">
-        <button
-          type="button"
-          onClick={() => setActiveTab('weather-time')}
-          title="Open Weather & World Clocks"
-          className={`h-[28px] px-2 rounded-md border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer min-w-0 ${
-            activeTab === 'weather-time'
-              ? 'bg-[#EFEFEF] dark:bg-[#23232A] border-[#DCDCDC] dark:border-[#3A3A44] text-[#1A1A1A] dark:text-[#F4F4F5]'
-              : 'bg-white dark:bg-[#18181D] border-[#E4E4E4] dark:border-[#2C2C34] text-[#3F3F3F] dark:text-[#D4D4D8] hover:bg-[#F3F3F3] dark:hover:bg-[#23232A]'
-          }`}
-        >
-          {weather ? (
-            <>
-              <WeatherConditionIcon
-                iconBaseUri={weather.current.iconBaseUri}
-                conditionType={weather.current.conditionType}
-                isDaytime={weather.current.isDaytime}
-                alt={weather.current.conditionText}
-                className="w-3.5 h-3.5"
-              />
-              <span className="font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums">
-                {formatTempRounded(weather.current.temperature)}
-              </span>
-              <span className="text-[#737373] dark:text-[#A1A1AA] truncate max-w-[92px]">
-                {weather.location.name}
-              </span>
-            </>
-          ) : (
-            <>
-              <CloudSun className="w-3.5 h-3.5 text-[#737373] dark:text-[#A1A1AA]" />
-              <span className="text-[#666666] dark:text-[#A1A1AA] truncate">
-                {weatherLoading ? 'Loading...' : 'Weather'}
-              </span>
-            </>
-          )}
-        </button>
+        {(() => {
+          const activeAlerts = weather?.alerts || [];
+          const severity = getHighestAlertSeverity(activeAlerts);
+          const isCritical = severity === 'Extreme' || severity === 'Severe';
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveTab('weather-time')}
+              title={
+                activeAlerts.length > 0
+                  ? `${activeAlerts[0].event} — click to view severe weather alerts & forecast`
+                  : 'Open Weather & World Clocks'
+              }
+              className={`h-[28px] px-2 rounded-md border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer min-w-0 ${
+                activeAlerts.length > 0
+                  ? isCritical
+                    ? 'bg-[#FEF2F2] dark:bg-[#2A1215] border-[#F5C2C7] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
+                    : 'bg-[#FFFBEB] dark:bg-[#261D0D] border-[#FDE68A] dark:border-[#78350F] text-[#92400E] dark:text-[#FCD34D]'
+                  : activeTab === 'weather-time'
+                  ? 'bg-[#EFEFEF] dark:bg-[#23232A] border-[#DCDCDC] dark:border-[#3A3A44] text-[#1A1A1A] dark:text-[#F4F4F5]'
+                  : 'bg-white dark:bg-[#18181D] border-[#E4E4E4] dark:border-[#2C2C34] text-[#3F3F3F] dark:text-[#D4D4D8] hover:bg-[#F3F3F3] dark:hover:bg-[#23232A]'
+              }`}
+            >
+              {weather ? (
+                <>
+                  {activeAlerts.length > 0 && (
+                    <AlertTriangle
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isCritical
+                          ? 'text-[#B91C1C] dark:text-[#F87171]'
+                          : 'text-[#B45309] dark:text-[#FBBF24]'
+                      }`}
+                    />
+                  )}
+                  <WeatherConditionIcon
+                    iconBaseUri={weather.current.iconBaseUri}
+                    conditionType={weather.current.conditionType}
+                    isDaytime={weather.current.isDaytime}
+                    alt={weather.current.conditionText}
+                    className="w-3.5 h-3.5"
+                  />
+                  <span className="font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums">
+                    {formatTempRounded(weather.current.temperature)}
+                  </span>
+                  <span className="text-[#737373] dark:text-[#A1A1AA] truncate max-w-[92px]">
+                    {activeAlerts.length > 0
+                      ? activeAlerts.length > 1
+                        ? `${activeAlerts.length} alerts`
+                        : activeAlerts[0].event
+                      : weather.location.name}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <CloudSun className="w-3.5 h-3.5 text-[#737373] dark:text-[#A1A1AA]" />
+                  <span className="text-[#666666] dark:text-[#A1A1AA] truncate">
+                    {weatherLoading ? 'Loading...' : 'Weather'}
+                  </span>
+                </>
+              )}
+            </button>
+          );
+        })()}
 
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -780,7 +811,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTab(t.id)}
-                  className={`py-1.5 px-1 rounded-md text-[11px] font-medium flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                  className={`relative py-1.5 px-1 rounded-md text-[11px] font-medium flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                     active
                       ? 'bg-white dark:bg-[#1E1E25] text-[#1A1A1A] dark:text-[#F4F4F5] border border-[#E2E2E2] dark:border-[#32323B] shadow-2xs'
                       : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-white hover:bg-[#F0F0F0] dark:hover:bg-[#1A1A20] border border-transparent'
@@ -788,6 +819,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{t.label}</span>
+                  {t.id === 'weather-time' && (weather?.alerts?.length ?? 0) > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#B91C1C] dark:bg-[#F87171]"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -1147,6 +1184,10 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
               {weather && (
                 <>
+                  {weather.alerts && weather.alerts.length > 0 && (
+                    <SevereWeatherAlertsList alerts={weather.alerts} compact />
+                  )}
+
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-10 h-10 rounded-lg bg-[#FAFAFA] dark:bg-[#1E1E25] border border-[#EFEFEF] dark:border-[#2C2C34] flex items-center justify-center shrink-0">
@@ -1424,14 +1465,21 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     onChange={(e) => setConverterFromSys(e.target.value as WorldCalendarSystemId)}
                     className="w-full h-[32px] px-2 rounded-md border border-[#DCDCDC] dark:border-[#2E2E36] bg-white dark:bg-[#111114] text-[12px] text-[#1A1A1A] dark:text-[#F4F4F5]"
                   >
-                    {WORLD_CALENDAR_SYSTEMS.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
+                    {WORLD_CALENDAR_GROUPS.map((grp) => (
+                      <optgroup key={grp.id} label={grp.label}>
+                        {WORLD_CALENDAR_SYSTEMS.filter((s) => s.group === grp.id).map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                   <div className="mt-1 text-[12px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5] bg-[#FAFAFA] dark:bg-[#1C1C22] px-2.5 py-1.5 rounded border border-[#EFEFEF] dark:border-[#27272E]">
-                    {fromConversion.formatted}
+                    <div>{fromConversion.formatted}</div>
+                    <div className="text-[10.5px] font-normal text-[#737373] dark:text-[#A1A1AA] mt-0.5">
+                      {WORLD_CALENDAR_SYSTEMS.find((s) => s.id === converterFromSys)?.region} · {fromConversion.status}
+                    </div>
                   </div>
                 </div>
 
@@ -1442,14 +1490,21 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     onChange={(e) => setConverterToSys(e.target.value as WorldCalendarSystemId)}
                     className="w-full h-[32px] px-2 rounded-md border border-[#DCDCDC] dark:border-[#2E2E36] bg-white dark:bg-[#111114] text-[12px] text-[#1A1A1A] dark:text-[#F4F4F5]"
                   >
-                    {WORLD_CALENDAR_SYSTEMS.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
+                    {WORLD_CALENDAR_GROUPS.map((grp) => (
+                      <optgroup key={grp.id} label={grp.label}>
+                        {WORLD_CALENDAR_SYSTEMS.filter((s) => s.group === grp.id).map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                   <div className="mt-1 text-[12px] font-semibold text-[#185D8F] dark:text-sky-300 bg-[#F0F9FF] dark:bg-sky-950/40 px-2.5 py-1.5 rounded border border-[#CBE7FA] dark:border-sky-800/50">
-                    {toConversion.formatted}
+                    <div>{toConversion.formatted}</div>
+                    <div className="text-[10.5px] font-normal text-[#47789C] dark:text-sky-300/80 mt-0.5">
+                      {WORLD_CALENDAR_SYSTEMS.find((s) => s.id === converterToSys)?.region} · {toConversion.status}
+                    </div>
                   </div>
                 </div>
               </div>

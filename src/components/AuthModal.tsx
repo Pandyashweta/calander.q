@@ -22,6 +22,7 @@ import {
   signUpApi,
   updateProfileApi,
 } from '../services/authClient';
+import { sanitizeExternalUrl } from '../utils/security';
 
 export type AuthModalTab = 'signin' | 'signup' | 'forgot' | 'profile';
 
@@ -102,7 +103,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       showToast?.(
         localAllowed
           ? `Account created on this device for ${res.user.name}`
-          : `Welcome to calendar.q, ${res.user.name}`
+          : `Welcome to Calander.Q, ${res.user.name}`
       );
       onClose();
     } catch (err: any) {
@@ -156,7 +157,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleLogout = async () => {
     await logoutApi();
     onUserChange(null, false);
-    showToast?.('Signed out of calendar.q.');
+    showToast?.('Signed out of Calander.Q.');
     onClose();
   };
 
@@ -219,7 +220,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 ? localAllowed
                   ? 'Reset Device Password'
                   : 'Reset Password'
-                : 'Sign In to calendar.q'}
+                : (
+                    <>
+                      Sign In to Calander<span className="text-[#991B1B]">.Q</span>
+                    </>
+                  )}
             </h2>
           </div>
           <button
@@ -359,7 +364,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
 
               <div className="pt-1 text-center text-[12px] text-[#737373]">
-                {localAllowed ? 'New on this device? ' : 'New to calendar.q? '}
+                {localAllowed ? 'New on this device? ' : 'New to Calander.Q? '}
                 <button
                   type="button"
                   onClick={() => {
@@ -546,9 +551,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {tab === 'profile' && currentUser && (
             <div className="space-y-5">
               <div className="flex items-center gap-3 p-3 rounded-lg bg-[#FAFAFA] border border-[#EAEAEA]">
-                {currentUser.avatar ? (
+                {sanitizeExternalUrl(currentUser.avatar) ? (
                   <img
-                    src={currentUser.avatar}
+                    src={sanitizeExternalUrl(currentUser.avatar)!}
                     alt={currentUser.name}
                     referrerPolicy="no-referrer"
                     className="w-10 h-10 rounded-full border border-[#E0E0E0] shrink-0"

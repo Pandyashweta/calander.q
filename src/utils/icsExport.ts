@@ -1,5 +1,6 @@
 import { CalendarEvent, CalendarLayer, ViewMode } from '../types/calendar';
 import { formatDateKey, parseDateKey } from './dateUtils';
+import { MAX_ICS_EVENTS_IMPORT } from './security';
 
 export interface IcsExportOptions {
   calendarName?: string;
@@ -24,6 +25,10 @@ function escapeIcsText(str: string): string {
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
     .replace(/\r?\n/g, '\\n');
+}
+
+function stripIcsControlChars(str: string): string {
+  return (str || '').replace(/[\r\n\0;,:]/g, '').trim();
 }
 
 /**
@@ -74,8 +79,8 @@ export function buildIcs(
 ): string {
   const now = new Date();
   const dtStamp = formatUtcStamp(now);
-  const calName = options.calendarName || 'calendar.q';
-  const tz = options.timezone || 'UTC';
+  const calName = options.calendarName || 'Calander.Q';
+  const tz = stripIcsControlChars(options.timezone || 'UTC') || 'UTC';
 
   const layerMap = new Map<string, CalendarLayer>();
   for (const l of layers) layerMap.set(l.id, l);
@@ -92,7 +97,7 @@ export function buildIcs(
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//calendar.q//calendar.q v2.0//EN',
+    'PRODID:-//Calander.Q//Calander.Q v2.0//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeIcsText(calName)}`,
@@ -102,7 +107,7 @@ export function buildIcs(
   for (const ev of filteredEvents) {
     const layer = layerMap.get(ev.calendarId);
     const category = ev.category || 'event';
-    const uid = ev.googleEventId || `calendar-q-${ev.id}@calendar.q`;
+    const uid = stripIcsControlChars(ev.googleEventId || `calander-q-${ev.id}@calander.q`);
 
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:${uid}`);
@@ -170,7 +175,7 @@ export function buildIcs(
       }
     }
     for (const att of allAttendees) {
-      const email = att.email.trim();
+      const email = stripIcsControlChars(att.email);
       const cn = att.name || email;
       if (email) {
         lines.push(
@@ -239,18 +244,18 @@ export function parseIcsEvents(icsText: string, defaultCalendarId = 'personal'):
     }
 
     if (line.startsWith('END:VEVENT')) {
-      if (inEvent && current.title && current.startDate) {
+      if (inEvent && current.title && current.startDate && events.length < MAX_ICS_EVENTS_IMPORT) {
         events.push({
           id: current.id || `import-${Date.now()}`,
-          title: current.title || 'Untitled Event',
+          title: (current.title || 'Untitled Event').slice(0, 300),
           calendarId: current.calendarId || defaultCalendarId,
           startDate: current.startDate,
           endDate: current.endDate || current.startDate,
           allDay: Boolean(current.allDay),
-          startMinutes: current.startMinutes ?? 540,
-          endMinutes: current.endMinutes ?? 600,
-          location: current.location,
-          notes: current.notes,
+          startMinutes: Math.max(0, Math.min(1440, current.startMinutes ?? 540)),
+          endMinutes: Math.max(0, Math.min(1440, current.endMinutes ?? 600)),
+          location: current.location ? current.location.slice(0, 300) : undefined,
+          notes: current.notes ? current.notes.slice(0, 4000) : undefined,
           status: current.status || 'confirmed',
           category: current.category || 'event',
         });

@@ -162,7 +162,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     );
   }, [visibleDays, effectiveSubCal, gujaratiScript]);
 
-  const multiCalsByDay = useMemo(() => {
+  const activeWorldCalendarIds = useMemo(() => {
     const activeList: WorldCalendarSystemId[] = [];
     if (effectiveSubCal !== 'none') activeList.push(effectiveSubCal);
     for (const id of enabledWorldCalendars) {
@@ -171,10 +171,14 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     if (showGujaratiCalendar && !activeList.includes('gujarati-vikram')) {
       activeList.push('gujarati-vikram');
     }
+    return activeList;
+  }, [enabledWorldCalendars, effectiveSubCal, showGujaratiCalendar]);
+
+  const multiCalsByDay = useMemo(() => {
     return visibleDays.map((d) =>
-      getWorldCalendarsForDate(d, activeList, gujaratiScript)
+      getWorldCalendarsForDate(d, activeWorldCalendarIds, gujaratiScript)
     );
-  }, [visibleDays, enabledWorldCalendars, effectiveSubCal, showGujaratiCalendar, gujaratiScript]);
+  }, [visibleDays, activeWorldCalendarIds, gujaratiScript]);
 
   const { spanningAllDayEvents, perDayAllDayItems } = useMemo(() => {
     const firstKey = visibleDateKeys[0];
@@ -218,7 +222,12 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     const perDay = visibleDays.map((day, idx) => {
       const key = visibleDateKeys[idx];
       const userAllDay = singleDayEventsMap.get(key) || [];
-      const festivals = getFestivalsForDate(day, visibleLayerIds, holidayRegion);
+      const festivals = getFestivalsForDate(
+        day,
+        visibleLayerIds,
+        holidayRegion,
+        activeWorldCalendarIds
+      );
       return {
         dateKey: key,
         panchang: panchangByDay[idx],
@@ -228,7 +237,15 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
     });
 
     return { spanningAllDayEvents: spanning, perDayAllDayItems: perDay };
-  }, [events, visibleDays, visibleDateKeys, visibleLayerIds, panchangByDay, holidayRegion]);
+  }, [
+    events,
+    visibleDays,
+    visibleDateKeys,
+    visibleLayerIds,
+    panchangByDay,
+    holidayRegion,
+    activeWorldCalendarIds,
+  ]);
 
   const maxPerDayAllDayCount = useMemo(
     () =>
@@ -519,10 +536,6 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                                 ? 'text-[#B25900] bg-[#FFF2E2] hover:bg-[#FFE3C2]'
                                 : calVal.id === 'iso-week'
                                 ? 'text-[#4A4A4A] bg-[#F0F0F0] hover:bg-[#E4E4E4] font-mono-tabular'
-                                : calVal.id === 'academic'
-                                ? 'text-[#8C2A1C] bg-[#F8DFD6] hover:bg-[#F4CFC2]'
-                                : calVal.id === 'fiscal'
-                                ? 'text-[#525252] bg-[#EFEFEF] hover:bg-[#E2E2E2]'
                                 : 'text-[#5C5C5C] bg-[#F4F4F4] hover:bg-[#EAEAEA]';
 
                             return (

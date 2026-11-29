@@ -72,9 +72,16 @@ interface LeftSidebarProps {
 
 const WORLD_CATEGORY_COLORS: Record<WorldCalendarGroupId, string> = {
   indian: '#DBA314',
-  religious: '#34B36E',
-  asian: '#E12D39',
-  historical: '#5C6BC0',
+  'religious-me': '#2F9E66',
+  asian: '#C92A2A',
+  african: '#C27803',
+  western: '#3B6FD4',
+  mesopotamian: '#9C5C2E',
+  'indigenous-american': '#0D9488',
+  'central-asian': '#6D5BD0',
+  pacific: '#0284C7',
+  'special-historical': '#5C6BC0',
+  liturgical: '#8B3A62',
 };
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -107,7 +114,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 }) => {
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
     try {
-      const saved = localStorage.getItem('calendar_q_collapsed_groups_v3');
+      const saved = localStorage.getItem('calendar_q_collapsed_groups_v4');
       if (saved) return JSON.parse(saved);
     } catch {}
     // Keep World Calendars collapsed by default for a clean, scannable sidebar
@@ -118,9 +125,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     Record<WorldCalendarGroupId, boolean>
   >({
     indian: false,
-    religious: false,
+    'religious-me': false,
     asian: false,
-    historical: false,
+    african: false,
+    western: false,
+    mesopotamian: false,
+    'indigenous-american': false,
+    'central-asian': false,
+    pacific: false,
+    'special-historical': false,
+    liturgical: false,
   });
 
   const [worldSearch, setWorldSearch] = useState('');
@@ -132,7 +146,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     setCollapsedGroups((prev) => {
       const next = { ...prev, [groupId]: !prev[groupId] };
       try {
-        localStorage.setItem('calendar_q_collapsed_groups_v3', JSON.stringify(next));
+        localStorage.setItem('calendar_q_collapsed_groups_v4', JSON.stringify(next));
       } catch {}
       return next;
     });
@@ -171,26 +185,23 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     return new Set<string>(visibleDays.map(formatDateKey));
   }, [visibleDays, viewMode, anchorDate]);
 
-  // Strictly ONLY Holidays & Indian Festivals in the Holidays & Festivals section
-  const holidayAndIndianLayers = useMemo(
+  // Organized Holidays & Festivals: Regional & Global layers unified in one place
+  const regionalHolidayLayers = useMemo(
     () =>
       layers.filter(
-        (l) => l.id === 'national-holidays' || l.id === 'indian-festivals'
+        (l) =>
+          l.id === 'national-holidays' ||
+          l.id === 'indian-festivals' ||
+          l.id === 'gujarati-calendar'
       ),
     [layers]
   );
 
-  // Global World Calendar Festivals & International Days live under Festivals & Tithis;
-  // Gujarati Calendar & Tithis is grouped under Indian Calendars.
-  const globalOverlayLayers = useMemo(
+  const globalObservanceLayers = useMemo(
     () =>
       layers.filter(
         (l) => l.id === 'world-observances' || l.id === 'global-days'
       ),
-    [layers]
-  );
-  const gujaratiOverlayLayer = useMemo(
-    () => layers.find((l) => l.id === 'gujarati-calendar') || null,
     [layers]
   );
 
@@ -204,10 +215,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     [layers]
   );
 
-  const activeWorldOverlayCount =
-    globalOverlayLayers.filter((l) => l.visible).length +
-    (gujaratiOverlayLayer?.visible ? 1 : 0);
-  const totalActiveWorld = enabledWorldCount + activeWorldOverlayCount;
+  const enabledWorldSystems = useMemo(
+    () => WORLD_CALENDAR_SYSTEMS.filter((s) => enabledWorldSet.has(s.id)),
+    [enabledWorldSet]
+  );
 
   const orderedWorldGroups = useMemo(() => {
     if (holidayRegion === 'IN') return WORLD_CALENDAR_GROUPS;
@@ -260,7 +271,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               className="w-[18px] h-[18px] object-contain shrink-0 invert dark:invert-0"
             />
             <span className="text-[14px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tracking-tight">
-              Calander<span className="text-[#DC2626]">.Q</span>
+              Calander<span className="text-[#991B1B] dark:text-[#B91C1C]">.Q</span>
             </span>
           </div>
         ) : (
@@ -271,7 +282,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               className="w-[18px] h-[18px] object-contain shrink-0 invert dark:invert-0"
             />
             <span className="text-[14px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tracking-tight">
-              Calander<span className="text-[#DC2626]">.Q</span>
+              Calander<span className="text-[#991B1B] dark:text-[#B91C1C]">.Q</span>
             </span>
           </div>
         )}
@@ -394,7 +405,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {/* Organized Calendar Sections */}
       <div className="flex-1 overflow-y-auto cal-scroll border-t border-[#EBEBEB] dark:border-[#242429]">
-        {/* ================= SECTION 1: HOLIDAYS & FESTIVALS (ONLY HOLIDAYS + INDIAN FESTIVALS) ================= */}
+        {/* ================= SECTION 1: ORGANIZED HOLIDAYS & FESTIVALS ================= */}
         <div className="px-3.5 py-3">
           <div className="flex items-center justify-between gap-2 mb-2">
             <button
@@ -424,52 +435,122 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
 
           {!collapsedGroups['cultural-festivals'] && (
-            <div className="space-y-0.5">
-              {holidayAndIndianLayers.map((layer) => {
-                const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.crimson;
-                const displayName =
-                  layer.id === 'national-holidays'
-                    ? `Holidays (${getRegionLabel(holidayRegion)})`
-                    : layer.name;
-                return (
-                  <div
-                    key={layer.id}
-                    className="group flex items-center justify-between gap-1.5 py-[4.5px] px-1 -mx-1 rounded-md hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onToggleLayer(layer.id)}
-                      className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+            <div className="space-y-2.5">
+              {/* Regional Holidays & Cultural Festivals */}
+              <div className="space-y-0.5">
+                <div className="text-[10px] font-medium text-[#9A9A9A] dark:text-[#71717A] px-1 mb-0.5">
+                  Regional
+                </div>
+                {regionalHolidayLayers.map((layer) => {
+                  const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.crimson;
+                  const displayName =
+                    layer.id === 'national-holidays'
+                      ? `Public Holidays (${getRegionLabel(holidayRegion)})`
+                      : layer.id === 'gujarati-calendar'
+                      ? 'Gujarati Tithis'
+                      : layer.name;
+                  return (
+                    <div
+                      key={layer.id}
+                      className="group flex items-center justify-between gap-1.5 py-[4px] px-1 -mx-1 rounded-md hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] transition-colors"
                     >
-                      <span
-                        className="w-[13px] h-[13px] rounded-[3.5px] flex items-center justify-center shrink-0 transition-all"
-                        style={{
-                          backgroundColor: layer.visible ? theme.dot : 'transparent',
-                          border: layer.visible
-                            ? `1px solid ${theme.dot}`
-                            : `1.5px solid ${theme.dot}`,
-                        }}
+                      <button
+                        type="button"
+                        onClick={() => onToggleLayer(layer.id)}
+                        className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
                       >
-                        {layer.visible && (
-                          <Check
-                            className="w-2.5 h-2.5 text-white"
-                            strokeWidth={3}
-                          />
-                        )}
-                      </span>
-                      <span
-                        className={`text-[12.5px] truncate transition-colors ${
-                          layer.visible
-                            ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
-                            : 'text-[#8C8C8C] dark:text-[#71717A] font-normal'
-                        }`}
-                      >
-                        {displayName}
-                      </span>
-                    </button>
+                        <span
+                          className="w-[13px] h-[13px] rounded-[3.5px] flex items-center justify-center shrink-0 transition-all"
+                          style={{
+                            backgroundColor: layer.visible ? theme.dot : 'transparent',
+                            border: layer.visible
+                              ? `1px solid ${theme.dot}`
+                              : `1.5px solid ${theme.dot}`,
+                          }}
+                        >
+                          {layer.visible && (
+                            <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />
+                          )}
+                        </span>
+                        <span
+                          className={`text-[12.5px] truncate transition-colors ${
+                            layer.visible
+                              ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
+                              : 'text-[#8C8C8C] dark:text-[#71717A] font-normal'
+                          }`}
+                        >
+                          {displayName}
+                        </span>
+                      </button>
+
+                      {layer.id === 'gujarati-calendar' && layer.visible && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleGujaratiScript();
+                          }}
+                          title="Switch between English and Gujarati script"
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium border cursor-pointer shrink-0 ${
+                            gujaratiScript
+                              ? 'bg-[#FEF5D9] dark:bg-amber-950/60 border-[#E5C16C] dark:border-amber-700/60 text-[#7A4C00] dark:text-amber-300 font-gujarati'
+                              : 'bg-white dark:bg-[#1C1C22] border-[#E2E2E2] dark:border-[#2E2E36] text-[#666666] dark:text-[#A1A1AA]'
+                          }`}
+                        >
+                          {gujaratiScript ? 'ગુજ' : 'En'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Global Festivals & International Observances */}
+              {globalObservanceLayers.length > 0 && (
+                <div className="space-y-0.5 pt-1.5 border-t border-[#F0F0F0] dark:border-[#1E1E24]">
+                  <div className="text-[10px] font-medium text-[#9A9A9A] dark:text-[#71717A] px-1 mb-0.5">
+                    Global &amp; Cultural
                   </div>
-                );
-              })}
+                  {globalObservanceLayers.map((layer) => {
+                    const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.teal;
+                    return (
+                      <div
+                        key={layer.id}
+                        className="group flex items-center justify-between gap-1.5 py-[4px] px-1 -mx-1 rounded-md hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] transition-colors"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onToggleLayer(layer.id)}
+                          className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                        >
+                          <span
+                            className="w-[13px] h-[13px] rounded-[3.5px] flex items-center justify-center shrink-0 transition-all"
+                            style={{
+                              backgroundColor: layer.visible ? theme.dot : 'transparent',
+                              border: layer.visible
+                                ? `1px solid ${theme.dot}`
+                                : `1.5px solid ${theme.dot}`,
+                            }}
+                          >
+                            {layer.visible && (
+                              <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />
+                            )}
+                          </span>
+                          <span
+                            className={`text-[12.5px] truncate transition-colors ${
+                              layer.visible
+                                ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
+                                : 'text-[#8C8C8C] dark:text-[#71717A] font-normal'
+                            }`}
+                          >
+                            {layer.name}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -620,44 +701,96 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
         </div>
 
-        {/* ================= SECTION 3: ORGANIZED WORLD CALENDARS (INC. GUJARATI TITHIS & WORLD FESTIVALS) ================= */}
+        {/* ================= SECTION 3: WORLD CALENDARS (DIRECT SETTINGS PICKER + ACTIVE LIST) ================= */}
         <div className="px-3.5 py-3 border-t border-[#EFEFEF] dark:border-[#242429]">
           <div className="flex items-center justify-between gap-2 mb-2">
-            <button
-              type="button"
-              onClick={() => toggleGroupCollapse('world-calendars')}
-              className="flex items-center gap-1.5 min-w-0 text-left hover:text-[#1A1A1A] dark:hover:text-white cursor-pointer group/title"
-              aria-expanded={!collapsedGroups['world-calendars']}
-            >
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-[#8C8C8C] dark:text-[#71717A] group-hover/title:text-[#1A1A1A] dark:group-hover/title:text-white transition-transform duration-200 shrink-0 ${
-                  collapsedGroups['world-calendars'] ? '-rotate-90' : 'rotate-0'
-                }`}
-              />
-              <span className="text-[11.5px] font-semibold text-[#6B6B6B] dark:text-[#A1A1AA] group-hover/title:text-[#1A1A1A] dark:group-hover/title:text-white transition-colors truncate">
-                World Calendars
-              </span>
-            </button>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[10.5px] font-medium text-[#737373] dark:text-[#71717A] tabular-nums">
-                {totalActiveWorld > 0 ? `${totalActiveWorld} on` : `${WORLD_CALENDAR_SYSTEMS.length}`}
-              </span>
+            <div className="flex items-center gap-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => toggleGroupCollapse('world-calendars')}
+                aria-label="Toggle World Calendars list"
+                aria-expanded={!collapsedGroups['world-calendars']}
+                className="p-0.5 -ml-0.5 rounded text-[#8C8C8C] dark:text-[#71717A] hover:text-[#1A1A1A] dark:hover:text-white cursor-pointer shrink-0"
+              >
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                    collapsedGroups['world-calendars'] ? '-rotate-90' : 'rotate-0'
+                  }`}
+                />
+              </button>
               <button
                 type="button"
                 onClick={() => onOpenSettings('world')}
-                title="Manage World Calendars in Settings"
-                aria-label="Configure World Calendars"
+                title="Select world calendars in Settings"
+                className="text-[11.5px] font-semibold text-[#6B6B6B] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-white transition-colors truncate cursor-pointer text-left"
+              >
+                World Calendars
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {enabledWorldCount > 0 && (
+                <span className="text-[10.5px] font-medium text-[#737373] dark:text-[#71717A] tabular-nums">
+                  {enabledWorldCount}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => onOpenSettings('world')}
+                title="Add or select World Calendars in Settings"
+                aria-label="Add World Calendars"
                 className="p-1 rounded text-[#7A7A7A] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-white hover:bg-[#ECECEC] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer"
               >
-                <SlidersHorizontal className="w-3 h-3" />
+                <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
+          {/* Active world calendars stay visible immediately for quick toggling */}
+          {enabledWorldSystems.length > 0 && (
+            <div className="space-y-0.5 mb-2">
+              {enabledWorldSystems.map((sys) => {
+                const dotColor = WORLD_CATEGORY_COLORS[sys.group] || '#525252';
+                return (
+                  <button
+                    key={sys.id}
+                    type="button"
+                    onClick={() => onToggleWorldCalendar?.(sys.id)}
+                    title={`${sys.name} · ${sys.region} (click to hide)`}
+                    className="w-full flex items-center justify-between gap-2 py-[4px] px-1 -mx-1 rounded-md hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] text-left cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span
+                        className="w-[13px] h-[13px] rounded-[3.5px] flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: dotColor,
+                          border: `1px solid ${dotColor}`,
+                        }}
+                      >
+                        <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />
+                      </span>
+                      <span className="text-[12.5px] font-medium text-[#1F1F1F] dark:text-[#F4F4F5] truncate">
+                        {sys.name}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {enabledWorldSystems.length === 0 && collapsedGroups['world-calendars'] && (
+            <button
+              type="button"
+              onClick={() => onOpenSettings('world')}
+              className="w-full text-left text-[11.5px] text-[#8C8C8C] dark:text-[#71717A] hover:text-[#1A1A1A] dark:hover:text-[#E4E4E7] py-1 px-1 -mx-1 rounded transition-colors cursor-pointer"
+            >
+              Choose from {WORLD_CALENDAR_SYSTEMS.length} calendar systems…
+            </button>
+          )}
+
           {!collapsedGroups['world-calendars'] && (
-            <div className="space-y-2.5">
-              {/* Quick search inside World Calendars */}
+            <div className="space-y-2.5 pt-1">
               <div className="relative">
                 <Search className="w-3 h-3 text-[#9A9A9A] dark:text-[#71717A] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -669,57 +802,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </div>
 
-              {/* Global World Calendar Event Overlays */}
-              {(!cleanSearch ||
-                globalOverlayLayers.some((l) => l.name.toLowerCase().includes(cleanSearch))) && (
-                <div className="space-y-0.5 pb-2 border-b border-[#EFEFEF] dark:border-[#242429]">
-                  <div className="text-[10px] font-semibold text-[#9A9A9A] dark:text-[#71717A] uppercase tracking-wider px-1 mb-1">
-                    Festivals &amp; Observances
-                  </div>
-                  {globalOverlayLayers
-                    .filter((l) => !cleanSearch || l.name.toLowerCase().includes(cleanSearch))
-                    .map((layer) => {
-                      const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.teal;
-                      return (
-                        <div
-                          key={layer.id}
-                          className="group flex items-center justify-between gap-1.5 py-[4px] px-1 -mx-1 rounded-md hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onToggleLayer(layer.id)}
-                            className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer"
-                          >
-                            <span
-                              className="w-[12px] h-[12px] rounded-[3px] flex items-center justify-center shrink-0 transition-all"
-                              style={{
-                                backgroundColor: layer.visible ? theme.dot : 'transparent',
-                                border: layer.visible
-                                  ? `1px solid ${theme.dot}`
-                                  : `1.5px solid ${theme.dot}`,
-                              }}
-                            >
-                              {layer.visible && (
-                                <Check className="w-2 h-2 text-white" strokeWidth={3} />
-                              )}
-                            </span>
-                            <span
-                              className={`text-[12px] truncate ${
-                                layer.visible
-                                  ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
-                                  : 'text-[#8C8C8C] dark:text-[#71717A]'
-                              }`}
-                            >
-                              {layer.name}
-                            </span>
-                          </button>
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
-
-              {/* Organized Collapsible World Calendar Category Sub-Groups */}
               <div className="space-y-1">
                 {orderedWorldGroups.map((grp) => {
                   const groupSystems = WORLD_CALENDAR_SYSTEMS.filter(
@@ -727,21 +809,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                       s.group === grp.id &&
                       (!cleanSearch ||
                         s.name.toLowerCase().includes(cleanSearch) ||
-                        s.region.toLowerCase().includes(cleanSearch))
+                        s.region.toLowerCase().includes(cleanSearch) ||
+                        s.status.toLowerCase().includes(cleanSearch))
                   );
-                  const showGujaratiOverlayInIndian =
-                    grp.id === 'indian' &&
-                    gujaratiOverlayLayer &&
-                    (!cleanSearch ||
-                      gujaratiOverlayLayer.name.toLowerCase().includes(cleanSearch));
+                  if (groupSystems.length === 0) return null;
 
-                  if (groupSystems.length === 0 && !showGujaratiOverlayInIndian) return null;
-
-                  const activeInGroup =
-                    groupSystems.filter((s) => enabledWorldSet.has(s.id)).length +
-                    (grp.id === 'indian' && gujaratiOverlayLayer?.visible ? 1 : 0);
-                  const totalInGroup =
-                    groupSystems.length + (grp.id === 'indian' && gujaratiOverlayLayer ? 1 : 0);
+                  const activeInGroup = groupSystems.filter((s) =>
+                    enabledWorldSet.has(s.id)
+                  ).length;
                   const isOpen = cleanSearch.length > 0 || expandedWorldCategories[grp.id];
                   const dotColor = WORLD_CATEGORY_COLORS[grp.id] || '#737373';
 
@@ -764,65 +839,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                         </span>
                         <span className="text-[10px] text-[#9A9A9A] dark:text-[#71717A] tabular-nums shrink-0">
                           {activeInGroup > 0
-                            ? `${activeInGroup}/${totalInGroup}`
-                            : totalInGroup}
+                            ? `${activeInGroup}/${groupSystems.length}`
+                            : groupSystems.length}
                         </span>
                       </button>
 
                       {isOpen && (
                         <div className="pl-3 mt-0.5 space-y-0.5 border-l border-[#ECECEC] dark:border-[#242429] ml-1.5">
-                          {showGujaratiOverlayInIndian && gujaratiOverlayLayer && (() => {
-                            const theme = COLOR_THEMES[gujaratiOverlayLayer.color] || COLOR_THEMES.marigold;
-                            return (
-                              <div className="flex items-center justify-between gap-1.5 py-[3.5px] px-1 rounded hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22]">
-                                <button
-                                  type="button"
-                                  onClick={() => onToggleLayer(gujaratiOverlayLayer.id)}
-                                  className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer"
-                                >
-                                  <span
-                                    className="w-[10px] h-[10px] rounded-[2px] flex items-center justify-center shrink-0"
-                                    style={{
-                                      backgroundColor: gujaratiOverlayLayer.visible
-                                        ? theme.dot
-                                        : 'transparent',
-                                      border: `1.5px solid ${theme.dot}`,
-                                    }}
-                                  >
-                                    {gujaratiOverlayLayer.visible && (
-                                      <Check className="w-2 h-2 text-white" strokeWidth={3} />
-                                    )}
-                                  </span>
-                                  <span
-                                    className={`text-[11.5px] truncate ${
-                                      gujaratiOverlayLayer.visible
-                                        ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
-                                        : 'text-[#666666] dark:text-[#A1A1AA]'
-                                    }`}
-                                  >
-                                    {gujaratiOverlayLayer.name}
-                                  </span>
-                                </button>
-                                {gujaratiOverlayLayer.visible && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onToggleGujaratiScript();
-                                    }}
-                                    title="Switch Gujarati labels between English & ગુજરાતી"
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium border cursor-pointer shrink-0 ${
-                                      gujaratiScript
-                                        ? 'bg-[#FEF5D9] dark:bg-amber-950/60 border-[#E5C16C] dark:border-amber-700/60 text-[#7A4C00] dark:text-amber-300 font-gujarati'
-                                        : 'bg-white dark:bg-[#1C1C22] border-[#E2E2E2] dark:border-[#2E2E36] text-[#666666] dark:text-[#A1A1AA]'
-                                    }`}
-                                  >
-                                    {gujaratiScript ? 'ગુજ' : 'En'}
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })()}
                           {groupSystems.map((sys) => {
                             const isEnabled = enabledWorldSet.has(sys.id);
                             return (
@@ -830,30 +853,44 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                                 key={sys.id}
                                 type="button"
                                 onClick={() => onToggleWorldCalendar?.(sys.id)}
-                                className="w-full flex items-center gap-2 py-[3.5px] px-1 rounded hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] text-left cursor-pointer"
+                                title={`${sys.name} · ${sys.region} (${sys.status})`}
+                                className="w-full flex items-center justify-between gap-2 py-[3.5px] px-1 rounded hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] text-left cursor-pointer"
                               >
-                                <span
-                                  className="w-[12px] h-[12px] rounded-[3px] flex items-center justify-center shrink-0 transition-all"
-                                  style={{
-                                    backgroundColor: isEnabled ? dotColor : 'transparent',
-                                    border: isEnabled
-                                      ? `1px solid ${dotColor}`
-                                      : `1.5px solid ${dotColor}`,
-                                  }}
-                                >
-                                  {isEnabled && (
-                                    <Check className="w-2 h-2 text-white" strokeWidth={3} />
-                                  )}
+                                <span className="flex items-center gap-2 min-w-0 flex-1">
+                                  <span
+                                    className="w-[12px] h-[12px] rounded-[3px] flex items-center justify-center shrink-0 transition-all"
+                                    style={{
+                                      backgroundColor: isEnabled ? dotColor : 'transparent',
+                                      border: isEnabled
+                                        ? `1px solid ${dotColor}`
+                                        : `1.5px solid ${dotColor}`,
+                                    }}
+                                  >
+                                    {isEnabled && (
+                                      <Check className="w-2 h-2 text-white" strokeWidth={3} />
+                                    )}
+                                  </span>
+                                  <span
+                                    className={`text-[12px] truncate ${
+                                      isEnabled
+                                        ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
+                                        : 'text-[#8C8C8C] dark:text-[#71717A]'
+                                    }`}
+                                  >
+                                    {sys.name}
+                                  </span>
                                 </span>
-                                <span
-                                  className={`text-[12px] truncate ${
-                                    isEnabled
-                                      ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
-                                      : 'text-[#8C8C8C] dark:text-[#71717A]'
-                                  }`}
-                                >
-                                  {sys.name}
-                                </span>
+                                {sys.status !== 'Active' && (
+                                  <span className="text-[9.5px] text-[#A3A3A3] dark:text-[#52525B] shrink-0">
+                                    {sys.status === 'Reconstructed'
+                                      ? 'Recon.'
+                                      : sys.status === 'Historical'
+                                      ? 'Hist.'
+                                      : sys.status === 'Specialized'
+                                      ? 'Spec.'
+                                      : 'Reg.'}
+                                  </span>
+                                )}
                               </button>
                             );
                           })}

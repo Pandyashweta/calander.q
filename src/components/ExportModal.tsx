@@ -13,6 +13,7 @@ import {
 import { CalendarEvent, CalendarLayer, ViewMode } from '../types/calendar';
 import { buildIcs, downloadIcs, parseIcsEvents } from '../utils/icsExport';
 import { formatDateKey } from '../utils/dateUtils';
+import { validateIcsUploadFile } from '../utils/security';
 
 interface ExportModalProps {
   open: boolean;
@@ -112,7 +113,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleExport = () => {
     const icsString = buildIcs(targetEvents, layers, {
-      calendarName: 'calendar.q',
+      calendarName: 'Calander.Q',
       timezone,
       scope,
       startDate: scope === 'current_view' ? currentViewStart : startDate,
@@ -127,12 +128,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         ? `${startDate}-to-${endDate}`
         : 'all-events';
 
-    downloadIcs(`calendar-q-${dateSlug}.ics`, icsString);
+    downloadIcs(`calander-q-${dateSlug}.ics`, icsString);
     if (showToast) showToast(`Exported ${targetEvents.length} events to .ics`);
     onClose();
   };
 
   const processFileContent = (file: File) => {
+    const check = validateIcsUploadFile(file);
+    if (!check.ok) {
+      if (showToast) showToast(check.message);
+      return;
+    }
     setIsProcessingFile(true);
     setImportedFileName(file.name);
     const reader = new FileReader();

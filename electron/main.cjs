@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell } = require('electron');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -18,6 +18,7 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
@@ -26,20 +27,49 @@ const MIME_TYPES = {
 
 function startEmbeddedDistServer() {
   if (serverUrl) return Promise.resolve(serverUrl);
-  const distDir = path.join(__dirname, '..', 'dist');
+  const distDir = path.resolve(__dirname, '..', 'dist');
 
   return new Promise((resolve) => {
     staticServer = http.createServer((req, res) => {
-      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Method Not Allowed');
+        return;
+      }
 
-      const relPath = decodeURIComponent(reqUrl.pathname === '/' ? '/index.html' : reqUrl.pathname).replace(/^\/+/, '');
-      let filePath = path.join(distDir, relPath);
-      if (!filePath.startsWith(distDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      let decodedPath = '/index.html';
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+        decodedPath = decodeURIComponent(reqUrl.pathname === '/' ? '/index.html' : reqUrl.pathname);
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Bad Request');
+        return;
+      }
+
+      const relPath = decodedPath.replace(/^\/+/, '');
+      let filePath = path.resolve(distDir, relPath);
+
+      // Strict trailing-separator confinement prevents prefix-bypass traversal
+      if (
+        !filePath.startsWith(distDir + path.sep) ||
+        !fs.existsSync(filePath) ||
+        fs.lstatSync(filePath).isSymbolicLink() ||
+        fs.statSync(filePath).isDirectory()
+      ) {
         filePath = path.join(distDir, 'index.html');
       }
 
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
       fs.createReadStream(filePath).pipe(res);
     });
 
@@ -57,6 +87,15 @@ function getAppIconPath() {
   return path.join(__dirname, '..', 'public', 'android-chrome-512x512.png');
 }
 
+function isSafeExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1360,
@@ -71,7 +110,33 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
     },
+  });
+
+  // Restrict external navigation and open only validated https/http links in default browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isSafeExternalUrl(url)) {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      const allowedOrigin = new URL(serverUrl).origin;
+      const targetOrigin = new URL(targetUrl).origin;
+      if (targetOrigin !== allowedOrigin) {
+        event.preventDefault();
+        if (isSafeExternalUrl(targetUrl)) {
+          shell.openExternal(targetUrl);
+        }
+      }
+    } catch {
+      event.preventDefault();
+    }
   });
 
   mainWindow.loadURL(`${serverUrl}/?open=calendar`);
