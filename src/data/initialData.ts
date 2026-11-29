@@ -59,7 +59,7 @@ export const INITIAL_LAYERS: CalendarLayer[] = [
   // Clean Local Calendars (stored on this device; unchecked on clean sign-in, auto-enabled when adding an event)
   {
     id: 'personal',
-    name: 'Personal Events',
+    name: 'Event',
     groupId: 'local-calendars',
     color: 'blue',
     visible: false,
@@ -68,30 +68,12 @@ export const INITIAL_LAYERS: CalendarLayer[] = [
   },
   {
     id: 'birthdays',
-    name: 'Birthdays',
+    name: 'Birthday',
     groupId: 'local-calendars',
     color: 'amber',
     visible: false,
     type: 'personal',
     icon: 'cake',
-  },
-  {
-    id: 'memorials',
-    name: 'Memorials & Funeral Dates',
-    groupId: 'local-calendars',
-    color: 'gray',
-    visible: false,
-    type: 'personal',
-    icon: 'flower',
-  },
-  {
-    id: 'workspace',
-    name: 'Workspace & Plans',
-    groupId: 'local-calendars',
-    color: 'purple',
-    visible: false,
-    type: 'personal',
-    icon: 'briefcase',
   },
 ];
 

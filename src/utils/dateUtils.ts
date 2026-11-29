@@ -11,6 +11,10 @@ export const COLOR_THEMES: Record<
     subtext: string;
     borderDashed: string;
     ring: string;
+    darkBg: string;
+    darkText: string;
+    darkSubtext: string;
+    darkBorder: string;
   }
 > = {
   blue: {
@@ -22,6 +26,10 @@ export const COLOR_THEMES: Record<
     subtext: '#2B72A6',
     borderDashed: '#7BBCEB',
     ring: 'rgba(59, 154, 225, 0.35)',
+    darkBg: 'rgba(59, 154, 225, 0.16)',
+    darkText: '#E0F2FE',
+    darkSubtext: '#93C5FD',
+    darkBorder: 'rgba(59, 154, 225, 0.28)',
   },
   purple: {
     dot: '#9B51E0',
@@ -32,6 +40,10 @@ export const COLOR_THEMES: Record<
     subtext: '#7A45B0',
     borderDashed: '#BA85EB',
     ring: 'rgba(155, 81, 224, 0.35)',
+    darkBg: 'rgba(155, 81, 224, 0.16)',
+    darkText: '#F3E8FF',
+    darkSubtext: '#D8B4FE',
+    darkBorder: 'rgba(155, 81, 224, 0.28)',
   },
   green: {
     dot: '#34B36E',
@@ -42,6 +54,10 @@ export const COLOR_THEMES: Record<
     subtext: '#2D8555',
     borderDashed: '#75D19E',
     ring: 'rgba(52, 179, 110, 0.35)',
+    darkBg: 'rgba(52, 179, 110, 0.16)',
+    darkText: '#DCFCE7',
+    darkSubtext: '#86EFAC',
+    darkBorder: 'rgba(52, 179, 110, 0.28)',
   },
   amber: {
     dot: '#E6B422',
@@ -52,6 +68,10 @@ export const COLOR_THEMES: Record<
     subtext: '#91680D',
     borderDashed: '#E5BE53',
     ring: 'rgba(230, 180, 34, 0.35)',
+    darkBg: 'rgba(230, 180, 34, 0.15)',
+    darkText: '#FEF3C7',
+    darkSubtext: '#FCD34D',
+    darkBorder: 'rgba(230, 180, 34, 0.28)',
   },
   orange: {
     dot: '#F0753C',
@@ -62,6 +82,10 @@ export const COLOR_THEMES: Record<
     subtext: '#B04A1E',
     borderDashed: '#F49D72',
     ring: 'rgba(240, 117, 60, 0.35)',
+    darkBg: 'rgba(240, 117, 60, 0.16)',
+    darkText: '#FFEDD5',
+    darkSubtext: '#FDBA74',
+    darkBorder: 'rgba(240, 117, 60, 0.28)',
   },
   coral: {
     dot: '#DF5A49',
@@ -72,6 +96,10 @@ export const COLOR_THEMES: Record<
     subtext: '#A83F30',
     borderDashed: '#E58A7E',
     ring: 'rgba(223, 90, 73, 0.35)',
+    darkBg: 'rgba(223, 90, 73, 0.16)',
+    darkText: '#FEE2E2',
+    darkSubtext: '#FCA5A5',
+    darkBorder: 'rgba(223, 90, 73, 0.28)',
   },
   gray: {
     dot: '#9E9E9E',
@@ -82,6 +110,10 @@ export const COLOR_THEMES: Record<
     subtext: '#666666',
     borderDashed: '#B8B8B8',
     ring: 'rgba(158, 158, 158, 0.35)',
+    darkBg: 'rgba(161, 161, 170, 0.14)',
+    darkText: '#F4F4F5',
+    darkSubtext: '#A1A1AA',
+    darkBorder: 'rgba(161, 161, 170, 0.24)',
   },
   crimson: {
     dot: '#E12D39',
@@ -92,6 +124,10 @@ export const COLOR_THEMES: Record<
     subtext: '#AD2431',
     borderDashed: '#EB7882',
     ring: 'rgba(225, 45, 57, 0.35)',
+    darkBg: 'rgba(225, 45, 57, 0.16)',
+    darkText: '#FFE4E6',
+    darkSubtext: '#FDA4AF',
+    darkBorder: 'rgba(225, 45, 57, 0.28)',
   },
   saffron: {
     dot: '#E86A17',
@@ -102,6 +138,10 @@ export const COLOR_THEMES: Record<
     subtext: '#AD480D',
     borderDashed: '#F29A5E',
     ring: 'rgba(232, 106, 23, 0.35)',
+    darkBg: 'rgba(232, 106, 23, 0.16)',
+    darkText: '#FFEDD5',
+    darkSubtext: '#FDBA74',
+    darkBorder: 'rgba(232, 106, 23, 0.28)',
   },
   marigold: {
     dot: '#D98E04',
@@ -112,6 +152,10 @@ export const COLOR_THEMES: Record<
     subtext: '#9B6408',
     borderDashed: '#E5B24C',
     ring: 'rgba(217, 142, 4, 0.35)',
+    darkBg: 'rgba(217, 142, 4, 0.16)',
+    darkText: '#FEF3C7',
+    darkSubtext: '#FCD34D',
+    darkBorder: 'rgba(217, 142, 4, 0.28)',
   },
   indigo: {
     dot: '#5568D9',
@@ -122,6 +166,10 @@ export const COLOR_THEMES: Record<
     subtext: '#4250A8',
     borderDashed: '#8E9CE6',
     ring: 'rgba(85, 104, 217, 0.35)',
+    darkBg: 'rgba(85, 104, 217, 0.18)',
+    darkText: '#E0E7FF',
+    darkSubtext: '#A5B4FC',
+    darkBorder: 'rgba(85, 104, 217, 0.30)',
   },
   teal: {
     dot: '#0D9488',
@@ -132,6 +180,10 @@ export const COLOR_THEMES: Record<
     subtext: '#1D7A74',
     borderDashed: '#5EEAD4',
     ring: 'rgba(13, 148, 136, 0.35)',
+    darkBg: 'rgba(13, 148, 136, 0.17)',
+    darkText: '#CCFBF1',
+    darkSubtext: '#5EEAD4',
+    darkBorder: 'rgba(13, 148, 136, 0.28)',
   },
 };
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   Compass,
   Moon,
   Orbit,
@@ -29,6 +30,159 @@ interface AstronomyModalProps {
 }
 
 type AstroSection = 'overview' | 'eclipses' | 'meteors' | 'planets';
+
+function formatHumanDate(dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  const shortMonth = MONTH_NAMES[d.getMonth()]?.slice(0, 3) || '';
+  return `${shortMonth} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/**
+ * Renders an astronomically shaped moon disk with a curved elliptical terminator.
+ */
+const MoonPhaseVisual: React.FC<{ ageDays: number; illuminationPercent: number }> = ({
+  ageDays,
+  illuminationPercent,
+}) => {
+  const synodicMonth = 29.53058867;
+  const phase = ((ageDays % synodicMonth) + synodicMonth) % synodicMonth / synodicMonth;
+  const isWaxing = phase < 0.5;
+  // rx varies from 22 (new/full) to 0 (quarter)
+  const cosPhase = Math.cos(phase * 2 * Math.PI);
+  const rx = Math.abs(cosPhase) * 22;
+  const r = 22;
+  const cx = 24;
+  const cy = 24;
+
+  // Build lit path on a circle of radius r centered at (cx, cy)
+  // Top is (cx, cy - r), bottom is (cx, cy + r)
+  let litPath = '';
+  if (illuminationPercent <= 2) {
+    litPath = '';
+  } else if (illuminationPercent >= 98) {
+    litPath = `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx} ${cy + r} A ${r} ${r} 0 1 1 ${cx} ${cy - r} Z`;
+  } else if (isWaxing) {
+    // Right limb is lit; terminator curves left (gibbous) or right (crescent)
+    const sweepTerminator = cosPhase > 0 ? 0 : 1;
+    litPath = `M ${cx} ${cy - r} A ${r} ${r} 0 0 1 ${cx} ${cy + r} A ${rx} ${r} 0 0 ${sweepTerminator} ${cx} ${cy - r} Z`;
+  } else {
+    // Left limb is lit
+    const sweepTerminator = cosPhase < 0 ? 0 : 1;
+    litPath = `M ${cx} ${cy - r} A ${r} ${r} 0 0 0 ${cx} ${cy + r} A ${rx} ${r} 0 0 ${sweepTerminator} ${cx} ${cy - r} Z`;
+  }
+
+  return (
+    <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+      <div
+        className="absolute inset-0 rounded-full blur-md opacity-25 dark:opacity-35 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(226,232,240,0.6) 0%, rgba(226,232,240,0) 70%)',
+        }}
+      />
+      <svg viewBox="0 0 48 48" className="w-12 h-12 relative z-10 overflow-visible">
+        <defs>
+          <radialGradient id="lunarSurface" cx="40%" cy="35%" r="65%">
+            <stop offset="0%" stopColor="#FAFAF9" />
+            <stop offset="65%" stopColor="#E7E5E4" />
+            <stop offset="100%" stopColor="#D6D3D1" />
+          </radialGradient>
+        </defs>
+        <circle
+          cx={cx}
+          cy={cy}
+          r={r}
+          className="fill-[#E5E5E5] dark:fill-[#1C1B1A]"
+          stroke="currentColor"
+          strokeOpacity={0.12}
+          strokeWidth="1"
+        />
+        {litPath && <path d={litPath} fill="url(#lunarSurface)" />}
+      </svg>
+    </div>
+  );
+};
+
+/**
+ * Minimal daylight horizon arc showing sunrise, solar noon, and sunset.
+ */
+const SolarHorizonArc: React.FC<{
+  sunrise: string;
+  solarNoon: string;
+  sunset: string;
+}> = ({ sunrise, solarNoon, sunset }) => (
+  <div className="pt-1 pb-2">
+    <svg viewBox="0 0 280 76" className="w-full h-[76px] overflow-visible">
+      <defs>
+        <linearGradient id="daylightArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.65" />
+          <stop offset="50%" stopColor="#FBBF24" stopOpacity="1" />
+          <stop offset="100%" stopColor="#FB923C" stopOpacity="0.65" />
+        </linearGradient>
+        <linearGradient id="daylightFillGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#FBBF24" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+
+      {/* Horizon line */}
+      <line
+        x1="12"
+        y1="56"
+        x2="268"
+        y2="56"
+        stroke="currentColor"
+        strokeOpacity="0.12"
+        strokeWidth="1"
+        strokeDasharray="3 3"
+      />
+
+      {/* Soft daylight fill under arc */}
+      <path
+        d="M 28 56 Q 140 -6 252 56 Z"
+        fill="url(#daylightFillGrad)"
+      />
+
+      {/* Sun path arc */}
+      <path
+        d="M 28 56 Q 140 -6 252 56"
+        fill="none"
+        stroke="url(#daylightArcGrad)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+
+      {/* Sunrise, Solar Noon, Sunset markers */}
+      <circle cx="28" cy="56" r="3.5" fill="#F59E0B" />
+      <circle cx="140" cy="25" r="5" fill="#FBBF24" />
+      <circle cx="140" cy="25" r="9" fill="#FBBF24" fillOpacity="0.2" />
+      <circle cx="252" cy="56" r="3.5" fill="#FB923C" />
+
+      {/* Noon label */}
+      <text
+        x="140"
+        y="12"
+        textAnchor="middle"
+        className="fill-[#737373] dark:fill-[#858585] text-[10px]"
+      >
+        Noon · {solarNoon}
+      </text>
+    </svg>
+
+    <div className="flex items-center justify-between text-[12px] -mt-1">
+      <div className="flex items-center gap-1.5">
+        <Sunrise className="w-3.5 h-3.5 text-[#D98E04] dark:text-[#F59E0B]" />
+        <span className="text-[#737373] dark:text-[#858585]">Sunrise</span>
+        <span className="font-medium text-[#1A1A1A] dark:text-white tabular-nums">{sunrise}</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <Sunset className="w-3.5 h-3.5 text-[#EA580C] dark:text-[#FB923C]" />
+        <span className="text-[#737373] dark:text-[#858585]">Sunset</span>
+        <span className="font-medium text-[#1A1A1A] dark:text-white tabular-nums">{sunset}</span>
+      </div>
+    </div>
+  </div>
+);
 
 export const AstronomyModal: React.FC<AstronomyModalProps> = ({
   open,
@@ -63,24 +217,26 @@ export const AstronomyModal: React.FC<AstronomyModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/45 dark:bg-black/75 backdrop-blur-[4px] flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Astronomy and Celestial Almanac"
-        className="w-full max-w-[780px] max-h-[86vh] bg-white border border-[#E2E2E2] rounded-xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-[780px] max-h-[88vh] bg-white dark:bg-[#0D0D0E] border border-[#E5E5E5] dark:border-white/[0.08] rounded-2xl shadow-[0_32px_80px_-16px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[#EFEFEF] flex items-center justify-between gap-3 bg-[#FAFAFA] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Moon className="w-4 h-4 text-[#1A1A1A] shrink-0" />
+        <div className="px-7 pt-6 pb-4 flex items-start justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-black/[0.04] dark:bg-white/[0.06] flex items-center justify-center shrink-0">
+              <Moon className="w-4 h-4 text-[#1A1A1A] dark:text-white/85" />
+            </div>
             <div className="min-w-0">
-              <h2 className="text-[15px] font-semibold text-[#1A1A1A] truncate">
+              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#1A1A1A] dark:text-white truncate">
                 Astronomy &amp; Celestial Almanac
               </h2>
-              <p className="text-[11.5px] text-[#737373] truncate">
+              <p className="text-[12.5px] text-[#737373] dark:text-[#8A8A8E] truncate mt-0.5">
                 {dateLabel}
                 {locationName ? ` · ${locationName}` : ''}
               </p>
@@ -91,14 +247,14 @@ export const AstronomyModal: React.FC<AstronomyModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close astronomy dialog"
-            className="p-1.5 rounded-md hover:bg-[#EFEFEF] text-[#737373] hover:text-[#1A1A1A] cursor-pointer"
+            className="p-2 rounded-full hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-[#737373] dark:text-[#8A8A8E] hover:text-[#1A1A1A] dark:hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Clean Section Tabs */}
-        <div className="px-5 py-2 border-b border-[#EFEFEF] flex items-center gap-1 overflow-x-auto shrink-0 bg-white">
+        {/* Clean Underline Tabs */}
+        <div className="px-7 border-b border-[#EFEFEF] dark:border-white/[0.07] flex items-center gap-6 overflow-x-auto shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(
             [
               { id: 'overview', label: 'Sun & Moon', icon: Sun },
@@ -114,158 +270,145 @@ export const AstronomyModal: React.FC<AstronomyModalProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`px-3 py-1.5 rounded-md text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative pb-3 pt-1 text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#1A1A1A] text-white'
-                    : 'text-[#666666] hover:bg-[#F3F3F3] hover:text-[#1A1A1A]'
+                    ? 'text-[#1A1A1A] dark:text-white'
+                    : 'text-[#737373] dark:text-[#8A8A8E] hover:text-[#1A1A1A] dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{item.label}</span>
+                {active && (
+                  <span className="absolute left-0 right-0 -bottom-px h-[2px] rounded-full bg-[#1A1A1A] dark:bg-white" />
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto cal-scroll p-5">
+        {/* Content (hidden native scrollbar for clean look) */}
+        <div className="flex-1 overflow-y-auto px-7 py-6 [scrollbar-width:thin] [scrollbar-color:rgba(128,128,128,0.25)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-black/15 dark:[&::-webkit-scrollbar-thumb]:bg-white/15">
           {section === 'overview' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* Lunar Card */}
-              <div className="p-4 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] space-y-4">
-                <div className="flex items-start justify-between gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-0 md:divide-x md:divide-[#EFEFEF] dark:md:divide-white/[0.07]">
+              {/* Lunar Column */}
+              <div className="md:pr-8 space-y-5">
+                <div className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
-                      Lunar Phase
+                    <div className="text-[12px] font-medium text-[#737373] dark:text-[#8A8A8E]">
+                      Lunar cycle
                     </div>
-                    <div className="text-[18px] font-bold text-[#1A1A1A] mt-0.5">
+                    <div className="text-[22px] font-semibold tracking-[-0.025em] text-[#1A1A1A] dark:text-white mt-0.5">
                       {moon.phaseName}
                     </div>
-                    <div className="text-[12px] text-[#666666] mt-0.5 tabular-nums">
-                      {moon.illuminationPercent}% illuminated · Day {moon.ageDays.toFixed(1)} of 29.5
+                    <div className="text-[12.5px] text-[#666666] dark:text-[#8A8A8E] mt-0.5 tabular-nums">
+                      {moon.illuminationPercent}% lit · Day {moon.ageDays.toFixed(1)} of 29.5
                     </div>
                   </div>
 
-                  {/* Crisp SVG Moon Phase Disk */}
-                  <div className="w-12 h-12 rounded-full bg-[#171717] border border-[#333333] flex items-center justify-center shrink-0 overflow-hidden">
-                    <div
-                      className="h-full bg-[#F5F5F4] transition-all"
-                      style={{
-                        width: `${Math.max(8, moon.illuminationPercent)}%`,
-                        marginLeft: moon.ageDays < 14.76 ? 'auto' : '0',
-                        marginRight: moon.ageDays >= 14.76 ? 'auto' : '0',
-                      }}
-                    />
-                  </div>
+                  <MoonPhaseVisual
+                    ageDays={moon.ageDays}
+                    illuminationPercent={moon.illuminationPercent}
+                  />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 text-[12px]">
-                  <div className="p-2.5 rounded-lg bg-white border border-[#EFEFEF]">
-                    <div className="text-[10.5px] text-[#8C8C8C]">Moonrise</div>
-                    <div className="font-semibold text-[#1A1A1A] tabular-nums mt-0.5">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-4 text-[13px] pt-1">
+                  <div>
+                    <div className="text-[11.5px] text-[#8C8C8C] dark:text-[#71717A]">Moonrise</div>
+                    <div className="font-medium text-[#1A1A1A] dark:text-white tabular-nums mt-0.5">
                       {moon.moonrise}
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-[#EFEFEF]">
-                    <div className="text-[10.5px] text-[#8C8C8C]">Moonset</div>
-                    <div className="font-semibold text-[#1A1A1A] tabular-nums mt-0.5">
+                  <div>
+                    <div className="text-[11.5px] text-[#8C8C8C] dark:text-[#71717A]">Moonset</div>
+                    <div className="font-medium text-[#1A1A1A] dark:text-white tabular-nums mt-0.5">
                       {moon.moonset}
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-[#EFEFEF]">
-                    <div className="text-[10.5px] text-[#8C8C8C]">Next Full Moon</div>
+                  <div>
+                    <div className="text-[11.5px] text-[#8C8C8C] dark:text-[#71717A]">
+                      Next full moon
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
                         onJumpToDate(parseDateKey(moon.nextFullMoonDate));
                         onClose();
                       }}
-                      className="font-semibold text-[#185D8F] hover:underline tabular-nums mt-0.5 cursor-pointer"
+                      className="inline-flex items-center gap-1 font-medium text-[#1A1A1A] dark:text-white/90 hover:text-[#185D8F] dark:hover:text-[#60A5FA] transition-colors tabular-nums mt-0.5 cursor-pointer group"
                     >
-                      {moon.nextFullMoonDate}
+                      <span>{formatHumanDate(moon.nextFullMoonDate)}</span>
+                      <ArrowUpRight className="w-3 h-3 opacity-40 group-hover:opacity-100 transition-opacity" />
                     </button>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-[#EFEFEF]">
-                    <div className="text-[10.5px] text-[#8C8C8C]">Next New Moon</div>
+                  <div>
+                    <div className="text-[11.5px] text-[#8C8C8C] dark:text-[#71717A]">
+                      Next new moon
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
                         onJumpToDate(parseDateKey(moon.nextNewMoonDate));
                         onClose();
                       }}
-                      className="font-semibold text-[#185D8F] hover:underline tabular-nums mt-0.5 cursor-pointer"
+                      className="inline-flex items-center gap-1 font-medium text-[#1A1A1A] dark:text-white/90 hover:text-[#185D8F] dark:hover:text-[#60A5FA] transition-colors tabular-nums mt-0.5 cursor-pointer group"
                     >
-                      {moon.nextNewMoonDate}
+                      <span>{formatHumanDate(moon.nextNewMoonDate)}</span>
+                      <ArrowUpRight className="w-3 h-3 opacity-40 group-hover:opacity-100 transition-opacity" />
                     </button>
                   </div>
                 </div>
 
-                <div className="text-[11.5px] text-[#666666] flex items-center justify-between pt-2 border-t border-[#EAEAEA] tabular-nums">
-                  <span>Earth–Moon Distance</span>
-                  <span className="font-medium text-[#1A1A1A]">
+                <div className="pt-3.5 border-t border-[#EFEFEF] dark:border-white/[0.06] flex items-center justify-between text-[12.5px]">
+                  <span className="text-[#737373] dark:text-[#8A8A8E]">Earth–Moon distance</span>
+                  <span className="font-medium text-[#1A1A1A] dark:text-white tabular-nums">
                     {moon.distanceKm.toLocaleString()} km
                   </span>
                 </div>
               </div>
 
-              {/* Solar & Twilight Card */}
-              <div className="p-4 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] space-y-4">
+              {/* Solar Column */}
+              <div className="md:pl-8 space-y-4">
                 <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
-                    Solar Almanac &amp; Daylight
+                  <div className="text-[12px] font-medium text-[#737373] dark:text-[#8A8A8E]">
+                    Daylight &amp; twilight
                   </div>
-                  <div className="text-[18px] font-bold text-[#1A1A1A] mt-0.5 tabular-nums">
+                  <div className="text-[22px] font-semibold tracking-[-0.025em] text-[#1A1A1A] dark:text-white mt-0.5 tabular-nums">
                     {solar.dayLength} daylight
                   </div>
-                  <div className="text-[12px] text-[#666666] mt-0.5 tabular-nums">
-                    Solar Noon {solar.solarNoon} · Night {solar.nightLength}
+                  <div className="text-[12.5px] text-[#666666] dark:text-[#8A8A8E] mt-0.5 tabular-nums">
+                    {solar.nightLength} of night
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 text-[12px]">
-                  <div className="p-2.5 rounded-lg bg-white border border-[#EFEFEF] flex items-center gap-2">
-                    <Sunrise className="w-4 h-4 text-[#D98E04] shrink-0" />
-                    <div>
-                      <div className="text-[10.5px] text-[#8C8C8C]">Sunrise</div>
-                      <div className="font-semibold text-[#1A1A1A] tabular-nums">
-                        {solar.sunrise}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-[#EFEFEF] flex items-center gap-2">
-                    <Sunset className="w-4 h-4 text-[#EA580C] shrink-0" />
-                    <div>
-                      <div className="text-[10.5px] text-[#8C8C8C]">Sunset</div>
-                      <div className="font-semibold text-[#1A1A1A] tabular-nums">
-                        {solar.sunset}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <SolarHorizonArc
+                  sunrise={solar.sunrise}
+                  solarNoon={solar.solarNoon}
+                  sunset={solar.sunset}
+                />
 
-                <div className="space-y-1.5 pt-2 border-t border-[#EAEAEA] text-[11.5px]">
+                <div className="pt-3 border-t border-[#EFEFEF] dark:border-white/[0.06] space-y-2 text-[12.5px]">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#666666]">Morning Golden Hour</span>
-                    <span className="font-mono text-[#1A1A1A] tabular-nums">
+                    <span className="text-[#737373] dark:text-[#8A8A8E]">Morning golden hour</span>
+                    <span className="text-[#1A1A1A] dark:text-white/90 tabular-nums">
                       {solar.goldenHourMorning}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#666666]">Evening Golden Hour</span>
-                    <span className="font-mono text-[#1A1A1A] tabular-nums">
+                    <span className="text-[#737373] dark:text-[#8A8A8E]">Evening golden hour</span>
+                    <span className="text-[#1A1A1A] dark:text-white/90 tabular-nums">
                       {solar.goldenHourEvening}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#666666]">Civil Twilight</span>
-                    <span className="font-mono text-[#1A1A1A] tabular-nums">
-                      {solar.civilTwilightDawn} / {solar.civilTwilightDusk}
+                    <span className="text-[#737373] dark:text-[#8A8A8E]">Civil twilight</span>
+                    <span className="text-[#1A1A1A] dark:text-white/90 tabular-nums">
+                      {solar.civilTwilightDawn} – {solar.civilTwilightDusk}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#666666]">Astronomical Twilight</span>
-                    <span className="font-mono text-[#1A1A1A] tabular-nums">
-                      {solar.astronomicalTwilightDawn} / {solar.astronomicalTwilightDusk}
+                    <span className="text-[#737373] dark:text-[#8A8A8E]">Astronomical twilight</span>
+                    <span className="text-[#1A1A1A] dark:text-white/90 tabular-nums">
+                      {solar.astronomicalTwilightDawn} – {solar.astronomicalTwilightDusk}
                     </span>
                   </div>
                 </div>
@@ -274,25 +417,27 @@ export const AstronomyModal: React.FC<AstronomyModalProps> = ({
           )}
 
           {section === 'eclipses' && (
-            <div className="space-y-3">
+            <div className="divide-y divide-[#EFEFEF] dark:divide-white/[0.06]">
               {ECLIPSE_CATALOG.map((ecl) => (
                 <div
                   key={ecl.id}
-                  className="p-3.5 rounded-xl border border-[#EAEAEA] hover:border-[#D4D4D4] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13.5px] font-semibold text-[#1A1A1A]">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[14px] font-medium text-[#1A1A1A] dark:text-white">
                         {ecl.name}
                       </span>
-                      <span className="text-[11px] font-mono text-[#737373] tabular-nums">
-                        {ecl.dateKey}
+                      <span className="text-[12px] text-[#737373] dark:text-[#8A8A8E] tabular-nums">
+                        {formatHumanDate(ecl.dateKey)}
                       </span>
                     </div>
-                    <div className="text-[12px] text-[#525252]">
-                      Peak {ecl.peakUtc} · Duration {ecl.duration} · Visibility: {ecl.visibilityRegions}
+                    <div className="text-[12.5px] text-[#525252] dark:text-[#A1A1AA]">
+                      Peak {ecl.peakUtc} · {ecl.duration} · {ecl.visibilityRegions}
                     </div>
-                    <div className="text-[11.5px] text-[#737373]">{ecl.localVisibilityNote}</div>
+                    <div className="text-[12px] text-[#737373] dark:text-[#71717A]">
+                      {ecl.localVisibilityNote}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -300,7 +445,7 @@ export const AstronomyModal: React.FC<AstronomyModalProps> = ({
                       onJumpToDate(parseDateKey(ecl.dateKey));
                       onClose();
                     }}
-                    className="px-3 py-1.5 rounded-md border border-[#DCDCDC] hover:bg-[#F5F5F5] text-[12px] font-medium text-[#1A1A1A] shrink-0 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full bg-black/[0.05] dark:bg-white/[0.07] hover:bg-black/[0.1] dark:hover:bg-white/[0.14] text-[12px] font-medium text-[#1A1A1A] dark:text-white transition-colors shrink-0 self-start sm:self-center cursor-pointer"
                   >
                     View on Calendar
                   </button>
@@ -310,65 +455,65 @@ export const AstronomyModal: React.FC<AstronomyModalProps> = ({
           )}
 
           {section === 'meteors' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="divide-y divide-[#EFEFEF] dark:divide-white/[0.06]">
               {ANNUAL_METEOR_SHOWERS.map((sh) => (
                 <div
                   key={sh.id}
-                  className="p-3.5 rounded-xl border border-[#EAEAEA] bg-white space-y-1.5 flex flex-col justify-between"
+                  className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13.5px] font-semibold text-[#1A1A1A]">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[14px] font-medium text-[#1A1A1A] dark:text-white">
                         {sh.name}
                       </span>
-                      <span className="text-[11px] font-mono font-medium text-[#185D8F] tabular-nums">
+                      <span className="text-[12px] font-medium text-[#D98E04] dark:text-[#FBBF24] tabular-nums">
                         ~{sh.expectedZhr}/hr
                       </span>
                     </div>
-                    <div className="text-[11.5px] text-[#525252]">
-                      Peak: <strong>{sh.peakNight}</strong> · Active: {sh.activePeriod}
+                    <div className="text-[12.5px] text-[#525252] dark:text-[#A1A1AA]">
+                      Peak {sh.peakNight} · Active {sh.activePeriod}
                     </div>
-                    <div className="text-[11.5px] text-[#737373]">
-                      Radiant: {sh.radiantConstellation} · Best: {sh.bestViewingHours}
+                    <div className="text-[12px] text-[#737373] dark:text-[#71717A]">
+                      Radiant in {sh.radiantConstellation} · Best {sh.bestViewingHours} ·{' '}
+                      {sh.visibilityNote}
                     </div>
-                    <div className="text-[11px] text-[#737373]">{sh.visibilityNote}</div>
                   </div>
 
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onJumpToDate(parseDateKey(sh.peakDateKey));
-                        onClose();
-                      }}
-                      className="text-[11.5px] font-medium text-[#185D8F] hover:underline cursor-pointer"
-                    >
-                      Jump to peak night ({sh.peakDateKey})
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onJumpToDate(parseDateKey(sh.peakDateKey));
+                      onClose();
+                    }}
+                    className="px-3.5 py-1.5 rounded-full bg-black/[0.05] dark:bg-white/[0.07] hover:bg-black/[0.1] dark:hover:bg-white/[0.14] text-[12px] font-medium text-[#1A1A1A] dark:text-white transition-colors shrink-0 self-start sm:self-center cursor-pointer tabular-nums"
+                  >
+                    {formatHumanDate(sh.peakDateKey)}
+                  </button>
                 </div>
               ))}
             </div>
           )}
 
           {section === 'planets' && (
-            <div className="space-y-3">
+            <div className="divide-y divide-[#EFEFEF] dark:divide-white/[0.06]">
               {PLANETARY_EVENTS.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-3.5 rounded-xl border border-[#EAEAEA] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13.5px] font-semibold text-[#1A1A1A]">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[14px] font-medium text-[#1A1A1A] dark:text-white">
                         {ev.title}
                       </span>
-                      <span className="text-[11px] font-mono text-[#737373] tabular-nums">
-                        {ev.dateKey}
+                      <span className="text-[12px] text-[#737373] dark:text-[#8A8A8E] tabular-nums">
+                        {formatHumanDate(ev.dateKey)}
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#525252]">{ev.description}</p>
-                    <p className="text-[11.5px] text-[#737373]">{ev.viewingTip}</p>
+                    <p className="text-[12.5px] text-[#525252] dark:text-[#A1A1AA]">
+                      {ev.description}
+                    </p>
+                    <p className="text-[12px] text-[#737373] dark:text-[#71717A]">{ev.viewingTip}</p>
                   </div>
                   <button
                     type="button"
@@ -376,7 +521,7 @@ export const AstronomyModal: React.FC<AstronomyModalProps> = ({
                       onJumpToDate(parseDateKey(ev.dateKey));
                       onClose();
                     }}
-                    className="px-3 py-1.5 rounded-md border border-[#DCDCDC] hover:bg-[#F5F5F5] text-[12px] font-medium text-[#1A1A1A] shrink-0 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full bg-black/[0.05] dark:bg-white/[0.07] hover:bg-black/[0.1] dark:hover:bg-white/[0.14] text-[12px] font-medium text-[#1A1A1A] dark:text-white transition-colors shrink-0 self-start sm:self-center cursor-pointer"
                   >
                     Jump to Date
                   </button>

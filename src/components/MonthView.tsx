@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   CalendarEvent,
   CalendarLayer,
@@ -39,6 +40,8 @@ interface MonthViewProps {
   onSelectDate?: (date: Date) => void;
   onCreateEventOnDate: (dateKey: string) => void;
   onZoomToDay: (date: Date) => void;
+  onPrevPeriod?: () => void;
+  onNextPeriod?: () => void;
 }
 
 export const MonthView: React.FC<MonthViewProps> = ({
@@ -61,7 +64,47 @@ export const MonthView: React.FC<MonthViewProps> = ({
   onSelectDate,
   onCreateEventOnDate,
   onZoomToDay,
+  onPrevPeriod,
+  onNextPeriod,
 }) => {
+  const wheelCooldownRef = useRef<number>(0);
+  const wheelAccumRef = useRef<number>(0);
+
+  const monthSerial = anchorDate.getFullYear() * 12 + anchorDate.getMonth();
+  const prevMonthSerialRef = useRef<number>(monthSerial);
+  const directionRef = useRef<number>(1);
+  if (prevMonthSerialRef.current !== monthSerial) {
+    directionRef.current = monthSerial > prevMonthSerialRef.current ? 1 : -1;
+    prevMonthSerialRef.current = monthSerial;
+  }
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || e.metaKey) return;
+    if (!onPrevPeriod && !onNextPeriod) return;
+
+    const now = Date.now();
+    if (now < wheelCooldownRef.current) {
+      wheelAccumRef.current = 0;
+      return;
+    }
+
+    const primaryDelta =
+      Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (primaryDelta === 0) return;
+
+    wheelAccumRef.current += primaryDelta;
+    if (Math.abs(wheelAccumRef.current) < 24) return;
+
+    const dir = wheelAccumRef.current > 0 ? 1 : -1;
+    wheelAccumRef.current = 0;
+    wheelCooldownRef.current = now + 220;
+
+    if (dir > 0) {
+      onNextPeriod?.();
+    } else {
+      onPrevPeriod?.();
+    }
+  };
   const days = useMemo(
     () => getMonthGrid(anchorDate.getFullYear(), anchorDate.getMonth()),
     [anchorDate.getFullYear(), anchorDate.getMonth()]
@@ -91,7 +134,10 @@ export const MonthView: React.FC<MonthViewProps> = ({
   }, [headerSubCalendar, enabledWorldCalendars, showGujaratiCalendar]);
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full bg-[#F4F5F7] dark:bg-[#09090B] overflow-hidden select-none transition-colors duration-200">
+    <div
+      onWheel={handleWheel}
+      className="flex-1 flex flex-col min-w-0 h-full bg-[#F4F5F7] dark:bg-[#09090B] overflow-hidden select-none transition-colors duration-200"
+    >
       {/* Clean unbordered weekday header aligned over elevated day cards */}
       <div className="grid grid-cols-7 gap-1.5 sm:gap-2 px-2 sm:px-3 pt-2.5 pb-1.5 shrink-0 bg-[#F4F5F7] dark:bg-[#09090B]">
         {DAY_NAMES_SHORT.map((d) => (
@@ -105,7 +151,22 @@ export const MonthView: React.FC<MonthViewProps> = ({
       </div>
 
       {/* Elevated Surface Card Month Grid — zero solid cell borders, uniform soft shadow */}
-      <div className="flex-1 grid grid-cols-7 grid-rows-6 gap-1.5 sm:gap-2 px-2 sm:px-3 pb-2.5 sm:pb-3 pt-0.5 min-h-0 overflow-hidden bg-[#F4F5F7] dark:bg-[#09090B]">
+      <div className="relative flex-1 min-h-0 overflow-hidden bg-[#F4F5F7] dark:bg-[#09090B]">
+        <AnimatePresence mode="popLayout" initial={false} custom={directionRef.current}>
+          <motion.div
+            key={monthSerial}
+            custom={directionRef.current}
+            variants={{
+              enter: (dir: number) => ({ y: dir * 28, opacity: 0 }),
+              center: { y: 0, opacity: 1 },
+              exit: (dir: number) => ({ y: dir * -28, opacity: 0 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full h-full grid grid-cols-7 grid-rows-6 gap-1.5 sm:gap-2 px-2 sm:px-3 pb-2.5 sm:pb-3 pt-0.5 bg-[#F4F5F7] dark:bg-[#09090B]"
+          >
         {days.map((day) => {
           const dateKey = formatDateKey(day);
           const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
@@ -289,15 +350,20 @@ export const MonthView: React.FC<MonthViewProps> = ({
                         onSelectEvent(ev);
                       }}
                       style={{
-                        backgroundColor: ev.status === 'tentative' ? '#FFFFFF' : theme.bg,
-                        color: theme.text,
+                        ['--ev-bg' as string]: ev.status === 'tentative' ? '#FFFFFF' : theme.bg,
+                        ['--ev-dark-bg' as string]:
+                          ev.status === 'tentative' ? 'rgba(24, 24, 29, 0.9)' : theme.darkBg,
+                        ['--ev-text' as string]: theme.text,
+                        ['--ev-dark-text' as string]: theme.darkText,
+                        ['--ev-subtext' as string]: theme.subtext,
+                        ['--ev-dark-subtext' as string]: theme.darkSubtext,
                         border:
                           ev.status === 'tentative'
                             ? `1px dashed ${theme.borderDashed}`
                             : undefined,
                         boxShadow: isSelected ? `0 0 0 1px ${barColor}` : undefined,
                       }}
-                      className="w-full h-[19px] rounded-[3.5px] flex items-center gap-1 px-1 text-left cursor-pointer overflow-hidden hover:brightness-[0.97]"
+                      className="w-full h-[19px] rounded-[3.5px] flex items-center gap-1 px-1 text-left cursor-pointer overflow-hidden hover:brightness-[0.97] bg-[var(--ev-bg)] dark:bg-[var(--ev-dark-bg)] text-[var(--ev-text)] dark:text-[var(--ev-dark-text)]"
                     >
                       {ev.status !== 'tentative' && (
                         <span
@@ -309,10 +375,7 @@ export const MonthView: React.FC<MonthViewProps> = ({
                         {ev.title}
                       </span>
                       {!ev.allDay && !isPhone && (
-                        <span
-                          style={{ color: theme.subtext }}
-                          className="text-[9.5px] tabular-nums shrink-0 opacity-85"
-                        >
+                        <span className="text-[9.5px] tabular-nums shrink-0 opacity-85 text-[var(--ev-subtext)] dark:text-[var(--ev-dark-subtext)]">
                           {formatMinutesToTime(ev.startMinutes, true)}
                         </span>
                       )}
@@ -333,6 +396,8 @@ export const MonthView: React.FC<MonthViewProps> = ({
             </div>
           );
         })}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

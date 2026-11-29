@@ -235,12 +235,12 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
             </p>
           </motion.div>
 
-          {/* Animated Platform Switcher */}
+          {/* Open Underline Platform Switcher */}
           <motion.div
             initial={{ opacity: 0.001, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.1, ease: EASE_OUT_EXPO }}
-            className="mt-8 inline-flex flex-wrap bg-[#0F0F0F] border border-white/[0.12] rounded-[8px] p-1 gap-1"
+            className="mt-10 border-b border-white/[0.08] flex flex-wrap items-center gap-x-6 gap-y-2"
           >
             {PLATFORMS.map((p) => {
               const active = selectedPlatform === p.id;
@@ -250,18 +250,11 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                   key={p.id}
                   type="button"
                   onClick={() => setSelectedPlatform(p.id)}
-                  className={`relative px-3.5 py-2 rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`relative pb-3.5 pt-1 text-[13.5px] font-medium transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
                     active ? 'text-white' : 'text-[#858585] hover:text-white'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="download-platform-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-[6px] bg-[#171615]"
-                    />
-                  )}
-                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-2">
                     {p.category === 'mobile' ? (
                       <Smartphone className="w-3.5 h-3.5" />
                     ) : (
@@ -269,48 +262,56 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                     )}
                     <span>{p.label}</span>
                     {isDetected && (
-                      <span className="text-[11px] text-[#858585]">(This device)</span>
+                      <span className="text-[11px] font-normal text-[#858585]">(This device)</span>
                     )}
                   </span>
+                  {active && (
+                    <motion.span
+                      layoutId="download-platform-underline"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute left-0 right-0 -bottom-px h-[2px] bg-white"
+                    />
+                  )}
                 </button>
               );
             })}
           </motion.div>
         </section>
 
-        {/* ==================== STEP 1 & STEP 2 CARDS ==================== */}
-        <section className="max-w-[1080px] mx-auto px-5 sm:px-6 pb-20 space-y-6">
-          {/* Step 1: Standalone App */}
+        {/* ==================== STEP 1 & STEP 2 OPEN EDITORIAL SECTIONS ==================== */}
+        <section className="max-w-[1080px] mx-auto px-5 sm:px-6 pt-2 pb-24 space-y-16">
+          {/* Step 1: Standalone App (Borderless Two-Column Layout) */}
           <motion.div
             id="standalone-app"
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.16, ease: EASE_OUT_EXPO }}
-            className="rounded-[12px] bg-[#0F0F0F] border border-white/[0.14] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-center"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center"
           >
-            <div className="lg:col-span-7 p-6 sm:p-10 space-y-5">
-              <div className="flex items-start gap-4">
+            <div className="lg:col-span-6 space-y-6">
+              <div className="flex items-center gap-4">
                 <img
                   src="/android-chrome-192x192.png"
                   alt="Calander.Q app icon"
-                  className="w-14 h-14 rounded-[14px] border border-white/[0.14] bg-[#171615] object-contain shrink-0 shadow-lg"
+                  className="w-12 h-12 rounded-[12px] object-contain shrink-0"
                 />
                 <div>
-                  <div className="text-[13px] font-mono text-[#858585]">
+                  <div className="text-[12.5px] font-mono text-[#858585]">
                     // Step 1 · Standalone App (Unlocks Local &amp; Offline Mode)
                   </div>
-                  <h2 className="mt-1.5 text-[24px] sm:text-[28px] font-medium tracking-[-0.02em] text-white">
+                  <h2 className="mt-1 text-[24px] sm:text-[30px] font-medium tracking-[-0.025em] text-white leading-[1.15]">
                     Download Calander.Q for {activeMeta.label}
                   </h2>
                 </div>
               </div>
-              <p className="text-[14.5px] text-[#858585] leading-[1.5]">
+
+              <p className="text-[15px] text-[#858585] leading-[1.6]">
                 {activeMeta.appSummary}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 {isInstalled && isCurrentDevice ? (
-                  <span className="inline-flex items-center gap-1.5 px-4 h-[40px] rounded-[8px] bg-[#163020] text-[#86EFAC] border border-[#22C55E]/30 text-[13.5px] font-medium whitespace-nowrap">
+                  <span className="inline-flex items-center gap-2 px-4 h-[40px] rounded-full bg-[#163020]/70 text-[#86EFAC] text-[13.5px] font-medium whitespace-nowrap">
                     <Check className="w-4 h-4" />
                     <span>Installed · Local Mode Active</span>
                   </span>
@@ -321,11 +322,11 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                     onClick={() =>
                       showToast?.(`Downloading ${windowsInstaller.filename}...`)
                     }
-                    className="h-[40px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="h-[42px] px-5 rounded-full bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
                     <span>
-                      Download {windowsInstaller.filename} (
+                      Download for Windows (.exe ·{' '}
                       {Math.round(windowsInstaller.sizeBytes / (1024 * 1024))} MB)
                     </span>
                   </a>
@@ -333,7 +334,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleNativeInstall()}
-                    className="h-[40px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="h-[42px] px-5 rounded-full bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
                     <span>Install App Now</span>
@@ -347,7 +348,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                         `Downloaded standalone ${activeMeta.label} app launcher (opens outside browser tabs).`
                       );
                     }}
-                    className="h-[40px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="h-[42px] px-5 rounded-full bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
                     <span>Download {activeMeta.label} Launcher</span>
@@ -364,7 +365,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                         } to install.`
                       )
                     }
-                    className="h-[40px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="h-[42px] px-5 rounded-full bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     {copiedKey === 'app' ? (
                       <Check className="w-4 h-4" />
@@ -375,14 +376,14 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                   </button>
                 )}
 
-                {selectedPlatform === 'windows' && (
+                {selectedPlatform === 'windows' && !windowsInstaller && (
                   <button
                     type="button"
                     onClick={() => {
                       downloadPlatformAppLauncher('windows', origin);
                       showToast?.('Downloaded standalone Windows app launcher (.cmd).');
                     }}
-                    className="h-[40px] px-4 rounded-[8px] bg-[#171615] hover:bg-[#22201E] border border-white/[0.14] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                    className="h-[42px] px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/90 hover:text-white text-[13px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Windows .cmd Launcher</span>
@@ -391,76 +392,91 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
               </div>
 
               {selectedPlatform === 'windows' && (
-                <ol className="p-4 rounded-[8px] bg-[#0A0908] border border-white/[0.08] text-[13px] text-[#858585] space-y-2 list-decimal list-inside">
-                  <li>
-                    Run <code className="text-white">calander-q-setup-windows-amd64.exe</code> to
-                    install Calander.Q into your Start Menu and Desktop as a real standalone app.
+                <ol className="pt-2 border-l border-white/[0.12] pl-4 text-[13.5px] text-[#858585] space-y-2.5 list-none">
+                  <li className="flex items-start gap-2.5">
+                    <span className="font-mono text-[11.5px] text-white/40 pt-0.5 select-none">01</span>
+                    <span>
+                      Run <code className="text-white">calander-q-setup-windows-amd64.exe</code> to
+                      install Calander.Q into your Start Menu and Desktop as a real standalone app.
+                    </span>
                   </li>
-                  <li>
-                    Or install directly via Brave/Chrome/Edge (<strong className="text-white">⋮ → Cast, save, and share → Install Calander.Q</strong>).
+                  <li className="flex items-start gap-2.5">
+                    <span className="font-mono text-[11.5px] text-white/40 pt-0.5 select-none">02</span>
+                    <span>
+                      Or install directly via Brave/Chrome/Edge (<strong className="text-white font-medium">⋮ → Cast, save, and share → Install Calander.Q</strong>).
+                    </span>
                   </li>
                 </ol>
               )}
 
               {selectedPlatform === 'macos' && (
-                <ol className="p-4 rounded-[8px] bg-[#0A0908] border border-white/[0.08] text-[13px] text-[#858585] space-y-2 list-decimal list-inside">
-                  <li>
-                    <strong className="text-white">Safari (macOS Sonoma+):</strong> Click{' '}
-                    <strong className="text-white">File → Add to Dock</strong> to install as a
-                    native macOS Dock app.
+                <ol className="pt-2 border-l border-white/[0.12] pl-4 text-[13.5px] text-[#858585] space-y-2.5 list-none">
+                  <li className="flex items-start gap-2.5">
+                    <span className="font-mono text-[11.5px] text-white/40 pt-0.5 select-none">01</span>
+                    <span>
+                      <strong className="text-white font-medium">Safari (macOS Sonoma+):</strong> Click{' '}
+                      <strong className="text-white font-medium">File → Add to Dock</strong> to install as a
+                      native macOS Dock app.
+                    </span>
                   </li>
-                  <li>
-                    <strong className="text-white">Chrome / Brave / Edge:</strong> Click the{' '}
-                    <strong className="text-white">Install icon</strong> in the address bar or run{' '}
-                    <code className="text-white">calendar-q-macos-app.command</code>.
+                  <li className="flex items-start gap-2.5">
+                    <span className="font-mono text-[11.5px] text-white/40 pt-0.5 select-none">02</span>
+                    <span>
+                      <strong className="text-white font-medium">Chrome / Brave / Edge:</strong> Click the{' '}
+                      <strong className="text-white font-medium">Install icon</strong> in the address bar or run{' '}
+                      <code className="text-white">calendar-q-macos-app.command</code>.
+                    </span>
                   </li>
                 </ol>
               )}
 
               {selectedPlatform === 'linux' && (
-                <ol className="p-4 rounded-[8px] bg-[#0A0908] border border-white/[0.08] text-[13px] text-[#858585] space-y-2 list-decimal list-inside">
-                  <li>
-                    Open in <strong className="text-white">Chrome / Brave / Edge</strong> and click
-                    Install in the address bar, or save <code className="text-white">calendar-q.desktop</code>{' '}
-                    into <code className="text-white">~/.local/share/applications</code>.
+                <ol className="pt-2 border-l border-white/[0.12] pl-4 text-[13.5px] text-[#858585] space-y-2.5 list-none">
+                  <li className="flex items-start gap-2.5">
+                    <span className="font-mono text-[11.5px] text-white/40 pt-0.5 select-none">01</span>
+                    <span>
+                      Open in <strong className="text-white font-medium">Chrome / Brave / Edge</strong> and click
+                      Install in the address bar, or save <code className="text-white">calendar-q.desktop</code>{' '}
+                      into <code className="text-white">~/.local/share/applications</code>.
+                    </span>
                   </li>
                 </ol>
               )}
 
               {selectedPlatform === 'ios' && (
-                <div className="p-4 rounded-[8px] bg-[#0A0908] border border-white/[0.08] text-[13px] text-[#858585] flex items-start gap-2.5">
-                  <Share className="w-4 h-4 text-white shrink-0 mt-0.5" />
+                <div className="pt-2 border-l border-white/[0.12] pl-4 text-[13.5px] text-[#858585] flex items-start gap-2.5">
+                  <Share className="w-4 h-4 text-white/70 shrink-0 mt-0.5" />
                   <div>
-                    <strong className="text-white">iPhone / iPad App:</strong> Open in{' '}
-                    <strong className="text-white">Safari</strong> → tap{' '}
-                    <strong className="text-white">Share</strong> → tap{' '}
-                    <strong className="text-white">Add to Home Screen</strong>. Launches full-screen
+                    <strong className="text-white font-medium">iPhone / iPad App:</strong> Open in{' '}
+                    <strong className="text-white font-medium">Safari</strong> → tap{' '}
+                    <strong className="text-white font-medium">Share</strong> → tap{' '}
+                    <strong className="text-white font-medium">Add to Home Screen</strong>. Launches full-screen
                     without Safari bars and unlocks on-device local mode.
                   </div>
                 </div>
               )}
 
               {selectedPlatform === 'android' && (
-                <div className="p-4 rounded-[8px] bg-[#0A0908] border border-white/[0.08] text-[13px] text-[#858585]">
-                  <strong className="text-white">Android App (WebAPK):</strong> Open in{' '}
-                  <strong className="text-white">Chrome</strong> or{' '}
-                  <strong className="text-white">Brave</strong> → tap{' '}
-                  <strong className="text-white">⋮ Menu</strong> → tap{' '}
-                  <strong className="text-white">Install app</strong>. Installs directly to your App
+                <div className="pt-2 border-l border-white/[0.12] pl-4 text-[13.5px] text-[#858585]">
+                  <strong className="text-white font-medium">Android App (WebAPK):</strong> Open in{' '}
+                  <strong className="text-white font-medium">Chrome</strong> or{' '}
+                  <strong className="text-white font-medium">Brave</strong> → tap{' '}
+                  <strong className="text-white font-medium">⋮ Menu</strong> → tap{' '}
+                  <strong className="text-white font-medium">Install app</strong>. Installs directly to your App
                   Drawer and Home Screen.
                 </div>
               )}
             </div>
 
-            <div className="lg:col-span-5 p-4 sm:p-6">
-              <div className="relative rounded-none overflow-hidden aspect-[4/3] bg-[#171615] p-4 flex items-center justify-center group">
+            <div className="lg:col-span-6">
+              <div className="relative overflow-hidden aspect-[4/3] rounded-[12px] flex items-center justify-center group shadow-[0_32px_80px_-20px_rgba(0,0,0,0.85)]">
                 <img
                   src={LANDSCAPE_BACKDROP}
                   alt=""
                   aria-hidden="true"
                   className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
                 />
-                <div className="relative z-10 w-full h-full rounded-none overflow-hidden border border-white/[0.16] bg-[#0F0F0F] shadow-2xl">
+                <div className="relative z-10 w-[88%] h-[84%] rounded-[8px] overflow-hidden bg-[#0F0F0F] shadow-2xl">
                   <img
                     src="/screenshots/workspace-month-dark.png"
                     alt="Calander.Q standalone desktop app"
@@ -471,21 +487,21 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
             </div>
           </motion.div>
 
-          {/* Native Installer Build Reference */}
+          {/* Native Installer Build Reference (Open Hairline Section) */}
           <motion.div
             id="native-builds"
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.25 }}
             transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-            className="rounded-[12px] bg-[#0F0F0F] border border-white/[0.14] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            className="border-t border-white/[0.08] pt-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
           >
             <div className="space-y-1.5 max-w-[680px]">
               <div className="flex items-center gap-2 text-[14px] font-medium text-white">
                 <Terminal className="w-4 h-4 text-[#858585]" />
                 <span>Native Installer Packaging (.exe / .dmg / .AppImage / .apk)</span>
               </div>
-              <p className="text-[13.5px] text-[#858585] leading-[1.5]">
+              <p className="text-[13.5px] text-[#858585] leading-[1.6]">
                 Desktop setup binaries are compiled with Electron (<code className="text-white">electron/main.cjs</code>{' '}
                 and <code className="text-white">electron-builder.json</code>), producing{' '}
                 <code className="text-white">calander-q-setup-windows-amd64.exe</code> with a native
@@ -501,7 +517,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                   'Copied native desktop build command!'
                 )
               }
-              className="h-[38px] px-4 rounded-[8px] bg-[#171615] hover:bg-[#22201E] border border-white/[0.14] text-[13px] font-mono text-white inline-flex items-center gap-2 cursor-pointer shrink-0 self-start sm:self-center"
+              className="h-[38px] px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[13px] font-mono text-white inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 self-start sm:self-center"
             >
               {copiedKey === 'cmd' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>npm run desktop:build</span>

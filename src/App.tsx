@@ -129,6 +129,7 @@ const SETTINGS_TAB_TITLES: Record<SettingsTab, string> = {
   festivals: 'Holidays & Local — Settings — Calander.Q',
   world: 'World Calendars — Settings — Calander.Q',
   display: 'Display & Weather — Settings — Calander.Q',
+  notifications: 'Notifications — Settings — Calander.Q',
   sync: 'Calendar Sync (.ics) — Settings — Calander.Q',
   shortcuts: 'Keyboard Shortcuts — Settings — Calander.Q',
   google: 'Google Calendar — Settings — Calander.Q',
@@ -207,6 +208,39 @@ export default function App() {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
   });
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('calendar_q_notifications_enabled_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [notificationLeadMinutes, setNotificationLeadMinutes] = useState<number>(() => {
+    try {
+      const val = Number(localStorage.getItem('calendar_q_notification_lead_v1'));
+      return Number.isFinite(val) && val >= 0 ? val : 10;
+    } catch {
+      return 10;
+    }
+  });
+  const notifiedEventKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('calendar_q_notifications_enabled_v1', String(notificationsEnabled));
+    } catch {
+      // ignore
+    }
+  }, [notificationsEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('calendar_q_notification_lead_v1', String(notificationLeadMinutes));
+    } catch {
+      // ignore
+    }
+  }, [notificationLeadMinutes]);
 
   const viewport = useViewport();
   const prevWidthRef = useRef<number>(viewport.width);
@@ -299,10 +333,12 @@ export default function App() {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) {
             const initialById = new Map(INITIAL_LAYERS.map((l) => [l.id, l]));
-            const normalized = parsed.map((l: CalendarLayer) => {
-              const base = initialById.get(l.id);
-              return base ? { ...base, visible: Boolean(l.visible) } : l;
-            });
+            const normalized = parsed
+              .filter((l: CalendarLayer) => l.id !== 'memorials' && l.id !== 'workspace')
+              .map((l: CalendarLayer) => {
+                const base = initialById.get(l.id);
+                return base ? { ...base, visible: Boolean(l.visible) } : l;
+              });
             const savedIds = new Set(normalized.map((l: CalendarLayer) => l.id));
             const missingInitial = INITIAL_LAYERS.filter((l) => !savedIds.has(l.id));
             return [...normalized, ...missingInitial];
@@ -554,6 +590,43 @@ export default function App() {
     () => [...localEvents, ...googleEvents],
     [localEvents, googleEvents]
   );
+
+  // Device notification scheduler for upcoming timed events
+  useEffect(() => {
+    if (!notificationsEnabled) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+
+    const checkUpcoming = () => {
+      const now = new Date();
+      const todayKey = formatDateKey(now);
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+
+      for (const ev of allEvents) {
+        if (ev.allDay || ev.startDate !== todayKey) continue;
+        const triggerAt = Math.max(0, ev.startMinutes - notificationLeadMinutes);
+        if (nowMins >= triggerAt && nowMins <= ev.startMinutes + 1) {
+          const dedupKey = `${ev.id}:${ev.startDate}:${triggerAt}`;
+          if (notifiedEventKeysRef.current.has(dedupKey)) continue;
+          notifiedEventKeysRef.current.add(dedupKey);
+          try {
+            new Notification(ev.title || 'Upcoming Event', {
+              body: `${formatTimeRange(ev.startMinutes, ev.endMinutes)}${
+                ev.location ? ` · ${ev.location}` : ''
+              }`,
+              icon: '/android-chrome-192x192.png',
+            });
+          } catch {
+            // ignore notification errors
+          }
+        }
+      }
+    };
+
+    checkUpcoming();
+    const timer = window.setInterval(checkUpcoming, 15000);
+    return () => window.clearInterval(timer);
+  }, [notificationsEnabled, notificationLeadMinutes, allEvents]);
 
   // Persist events, layers, and preferences locally ONLY inside the downloaded app;
   // on the main website, sync exclusively to the signed-in server account.
@@ -1592,6 +1665,63 @@ export default function App() {
           onGoogleLogout={handleGoogleLogout}
           onImportEvents={handleImportEvents}
           onOpenDownloadHub={() => navigateSurface('download')}
+          notificationsEnabled={notificationsEnabled}
+          notificationLeadMinutes={notificationLeadMinutes}
+          onToggleNotifications={async () => {
+            if (notificationsEnabled) {
+              setNotificationsEnabled(false);
+              showToast('Device notifications disabled');
+              return;
+            }
+            if (typeof window === 'undefined' || !('Notification' in window)) {
+              showToast('Notifications are not supported in this browser.');
+              return;
+            }
+            if (Notification.permission === 'granted') {
+              setNotificationsEnabled(true);
+              showToast('Device notifications enabled');
+              return;
+            }
+            if (Notification.permission === 'denied') {
+              showToast('Notification permission is blocked in browser/OS settings.');
+              return;
+            }
+            const res = await Notification.requestPermission();
+            if (res === 'granted') {
+              setNotificationsEnabled(true);
+              showToast('Device notifications enabled');
+            } else {
+              showToast('Notification permission was not granted.');
+            }
+          }}
+          onSetNotificationLeadMinutes={(mins) => {
+            setNotificationLeadMinutes(mins);
+            showToast(
+              mins === 0
+                ? 'Reminders set to event start time'
+                : `Reminders set to ${mins} min before event`
+            );
+          }}
+          onSendTestNotification={async () => {
+            if (typeof window === 'undefined' || !('Notification' in window)) {
+              showToast('Notifications are not supported in this browser.');
+              return;
+            }
+            let perm = Notification.permission;
+            if (perm === 'default') {
+              perm = await Notification.requestPermission();
+            }
+            if (perm === 'granted') {
+              new Notification('Calander.Q Reminder', {
+                body: 'Device notifications are active and working.',
+                icon: '/android-chrome-192x192.png',
+              });
+              if (!notificationsEnabled) setNotificationsEnabled(true);
+              showToast('Test notification sent!');
+            } else {
+              showToast('Please allow notifications in your browser/OS settings.');
+            }
+          }}
           showToast={showToast}
         />
 
@@ -1947,6 +2077,8 @@ export default function App() {
                 setAnchorDate(d);
                 handleSelectViewMode(viewport.isPhone ? 'day' : '5days');
               }}
+              onPrevPeriod={handlePrev}
+              onNextPeriod={handleNext}
             />
           ) : (
             <TimeGrid
