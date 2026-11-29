@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  Bell,
   Calendar,
   Check,
   CheckCircle2,
@@ -50,6 +51,7 @@ export type SettingsTab =
   | 'festivals'
   | 'world'
   | 'display'
+  | 'notifications'
   | 'sync'
   | 'shortcuts'
   | 'google'
@@ -169,6 +171,11 @@ interface SettingsModalProps {
   onGoogleLogout: () => void;
   onImportEvents: (importedEvents: CalendarEvent[]) => void;
   onOpenDownloadHub?: () => void;
+  notificationsEnabled?: boolean;
+  notificationLeadMinutes?: number;
+  onToggleNotifications?: () => void;
+  onSetNotificationLeadMinutes?: (minutes: number) => void;
+  onSendTestNotification?: () => void;
   showToast?: (msg: string) => void;
 }
 
@@ -283,6 +290,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onGoogleLogout,
   onImportEvents,
   onOpenDownloadHub,
+  notificationsEnabled = false,
+  notificationLeadMinutes = 10,
+  onToggleNotifications,
+  onSetNotificationLeadMinutes,
+  onSendTestNotification,
   showToast,
 }) => {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -530,6 +542,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               { id: 'festivals', label: 'Holidays & Local', icon: Sparkles },
               { id: 'world', label: `World Calendars (${WORLD_CALENDAR_SYSTEMS.length})`, icon: Globe },
               { id: 'display', label: 'Display & Weather', icon: CloudSun },
+              { id: 'notifications', label: 'Notifications', icon: Bell },
               { id: 'sync', label: 'Calendar Sync (.ics)', icon: Download },
               { id: 'shortcuts', label: 'Keyboard Shortcuts', icon: Keyboard },
               { id: 'google', label: 'Google Calendar', icon: Calendar },
@@ -1454,6 +1467,74 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* ==================== TAB: NOTIFICATIONS ==================== */}
+            {tab === 'notifications' && (
+              <div className="space-y-5">
+                <div className="pb-3 border-b border-[#EFEFEF] dark:border-[#24242B]">
+                  <h3 className="text-[14px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5]">
+                    Device Notifications
+                  </h3>
+                  <p className="text-[12px] text-[#737373] dark:text-[#A1A1AA] mt-0.5">
+                    Send native desktop or mobile notifications on this device before upcoming timed events.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-3 border-b border-[#EFEFEF] dark:border-[#24242B]">
+                  <div>
+                    <div className="text-[13px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5]">
+                      Enable Device Reminders
+                    </div>
+                    <div className="text-[11.5px] text-[#737373] dark:text-[#A1A1AA] mt-0.5">
+                      Permission status:{' '}
+                      <span className="font-medium text-[#1A1A1A] dark:text-[#F4F4F5]">
+                        {typeof window === 'undefined' || !('Notification' in window)
+                          ? 'Not supported in this browser'
+                          : Notification.permission === 'granted'
+                          ? 'Allowed'
+                          : Notification.permission === 'denied'
+                          ? 'Blocked in browser/OS settings'
+                          : 'Not requested yet'}
+                      </span>
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={notificationsEnabled}
+                    onChange={() => onToggleNotifications?.()}
+                    label="Enable device notifications"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-[12.5px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5]">
+                    Default Reminder Lead Time
+                  </label>
+                  <select
+                    value={notificationLeadMinutes}
+                    onChange={(e) => onSetNotificationLeadMinutes?.(Number(e.target.value))}
+                    className="w-full sm:w-[260px] h-[36px] px-3 rounded-lg border border-[#DCDCDC] dark:border-[#2E2E36] bg-white dark:bg-[#18181D] text-[12.5px] text-[#1A1A1A] dark:text-[#F4F4F5] focus:outline-none focus:border-[#1A1A1A] dark:focus:border-[#F4F4F5]"
+                  >
+                    <option value={0}>At time of event</option>
+                    <option value={5}>5 minutes before</option>
+                    <option value={10}>10 minutes before</option>
+                    <option value={15}>15 minutes before</option>
+                    <option value={30}>30 minutes before</option>
+                    <option value={60}>1 hour before</option>
+                  </select>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onSendTestNotification?.()}
+                    className="px-4 py-2 rounded-lg bg-[#1A1A1A] dark:bg-[#F4F4F5] hover:bg-[#333333] dark:hover:bg-white text-white dark:text-[#09090B] text-[12.5px] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>Send Test Notification</span>
+                  </button>
+                </div>
               </div>
             )}
 

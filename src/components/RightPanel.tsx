@@ -495,7 +495,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             };
 
             const timeOptions: number[] = [];
-            for (let m = 0; m <= 1440; m += 30) timeOptions.push(m);
+            for (let m = 0; m <= 1440; m += 15) timeOptions.push(m);
 
             return (
               <div className="space-y-3">

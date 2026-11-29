@@ -123,6 +123,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   const [expandedAllDay, setExpandedAllDay] = useState(false);
   const [dragCreate, setDragCreate] = useState<DragCreateState | null>(null);
   const [dragMove, setDragMove] = useState<DragMoveState | null>(null);
+  const didDragRef = useRef(false);
 
   useEffect(() => {
     const updateNow = () => {
@@ -340,6 +341,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
           dragMove.currentEnd !== dragMove.origEnd ||
           dragMove.currentDateKey !== dragMove.origDateKey;
         if (moved) {
+          didDragRef.current = true;
           const target = events.find((ev) => ev.id === dragMove.eventId);
           if (target) {
             onUpdateEvent({
@@ -902,11 +904,22 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                       const barColor = layer?.customHex || theme.bar;
                       const isSelected = selectedEventId === event.id;
                       const isTentative = event.status === 'tentative';
-                      const duration = Math.max(20, event.endMinutes - event.startMinutes);
+                      const isDraggingThis = dragMove?.eventId === event.id;
+                      const isMovedToOtherDay =
+                        isDraggingThis && dragMove.currentDateKey !== dateKey;
+                      const displayStart = isDraggingThis
+                        ? dragMove.currentStart
+                        : event.startMinutes;
+                      const displayEnd = isDraggingThis
+                        ? dragMove.currentEnd
+                        : event.endMinutes;
+                      const duration = Math.max(20, displayEnd - displayStart);
                       const isShort = duration <= 35;
 
                       const widthPct = 100 / totalCols;
                       const leftPct = col * widthPct;
+
+                      if (isMovedToOtherDay) return null;
 
                       return (
                         <div
@@ -915,6 +928,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                           onMouseDown={(e) => {
                             if (e.button !== 0 || shareMode) return;
                             e.stopPropagation();
+                            didDragRef.current = false;
                             setDragMove({
                               eventId: event.id,
                               mode: 'move',
@@ -929,27 +943,45 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                           }}
                           onClick={(e) => {
                             e.stopPropagation();
+                            if (didDragRef.current) {
+                              didDragRef.current = false;
+                              return;
+                            }
                             onSelectEvent(event);
                           }}
                           style={{
-                            top: `${event.startMinutes + 1}px`,
+                            top: `${displayStart + 1}px`,
                             height: `${duration - 2}px`,
                             left: `calc(${leftPct}% + 2px)`,
                             width: `calc(${widthPct}% - 5px)`,
-                            backgroundColor: isTentative ? '#FFFFFF' : theme.bg,
-                            border: isTentative
-                              ? `1px dashed ${theme.borderDashed}`
-                              : isSelected
-                              ? `1.5px solid ${barColor}`
-                              : '1px solid transparent',
+                            ['--ev-bg' as string]: isTentative ? '#FFFFFF' : theme.bg,
+                            ['--ev-dark-bg' as string]: isTentative
+                              ? 'rgba(24, 24, 29, 0.9)'
+                              : theme.darkBg,
+                            ['--ev-text' as string]: isTentative ? theme.subtext : theme.text,
+                            ['--ev-dark-text' as string]: isTentative
+                              ? theme.darkSubtext
+                              : theme.darkText,
+                            ['--ev-subtext' as string]: theme.subtext,
+                            ['--ev-dark-subtext' as string]: theme.darkSubtext,
+                            ['--ev-border' as string]: isSelected
+                              ? barColor
+                              : isTentative
+                              ? theme.borderDashed
+                              : 'transparent',
+                            ['--ev-dark-border' as string]: isSelected
+                              ? barColor
+                              : isTentative
+                              ? theme.borderDashed
+                              : theme.darkBorder,
                             boxShadow:
                               isSelected && isTentative
                                 ? `0 0 0 1.5px ${barColor}`
                                 : undefined,
                           }}
-                          className={`absolute rounded-[5px] overflow-hidden z-10 hover:z-20 group transition-shadow cursor-pointer ${
-                            dragMove?.eventId === event.id ? 'opacity-85 shadow-md z-30' : ''
-                          }`}
+                          className={`absolute rounded-[6px] overflow-hidden z-10 hover:z-20 group transition-shadow cursor-pointer bg-[var(--ev-bg)] dark:bg-[var(--ev-dark-bg)] border border-[var(--ev-border)] dark:border-[var(--ev-dark-border)] ${
+                            isTentative ? 'border-dashed' : ''
+                          } ${isDraggingThis ? 'opacity-90 shadow-lg z-30' : ''}`}
                         >
                           {!isTentative && (
                             <span
@@ -964,20 +996,18 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                             } ${isShort ? 'py-0.5 flex items-center gap-1.5' : 'py-[4px]'}`}
                           >
                             <div
-                              style={{ color: isTentative ? theme.subtext : theme.text }}
-                              className={`text-[11.5px] font-semibold leading-[1.25] ${
+                              className={`text-[11.5px] font-semibold leading-[1.25] text-[var(--ev-text)] dark:text-[var(--ev-dark-text)] ${
                                 isShort ? 'truncate' : 'line-clamp-2'
                               }`}
                             >
                               {event.title}
                             </div>
                             <div
-                              style={{ color: theme.subtext }}
-                              className={`text-[10.5px] leading-[1.25] tabular-nums ${
+                              className={`text-[10.5px] leading-[1.25] tabular-nums text-[var(--ev-subtext)] dark:text-[var(--ev-dark-subtext)] ${
                                 isShort ? 'shrink-0 opacity-85' : 'mt-0.5 truncate'
                               }`}
                             >
-                              {formatTimeRange(event.startMinutes, event.endMinutes)}
+                              {formatTimeRange(displayStart, displayEnd)}
                             </div>
                           </div>
 
@@ -1003,6 +1033,48 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                         </div>
                       );
                     })}
+
+                    {dragMove &&
+                      dragMove.currentDateKey === dateKey &&
+                      dragMove.origDateKey !== dateKey &&
+                      (() => {
+                        const ev = events.find((e) => e.id === dragMove.eventId);
+                        if (!ev) return null;
+                        const layer = layerById.get(ev.calendarId);
+                        const theme = COLOR_THEMES[layer?.color || 'blue'];
+                        const barColor = layer?.customHex || theme.bar;
+                        const dur = Math.max(20, dragMove.currentEnd - dragMove.currentStart);
+                        return (
+                          <div
+                            style={{
+                              top: `${dragMove.currentStart + 1}px`,
+                              height: `${dur - 2}px`,
+                              left: '2px',
+                              right: '3px',
+                              ['--ev-bg' as string]: theme.bg,
+                              ['--ev-dark-bg' as string]: theme.darkBg,
+                              ['--ev-text' as string]: theme.text,
+                              ['--ev-dark-text' as string]: theme.darkText,
+                              ['--ev-subtext' as string]: theme.subtext,
+                              ['--ev-dark-subtext' as string]: theme.darkSubtext,
+                            }}
+                            className="absolute rounded-[6px] overflow-hidden z-30 opacity-90 shadow-lg pointer-events-none bg-[var(--ev-bg)] dark:bg-[var(--ev-dark-bg)] border"
+                          >
+                            <span
+                              className="absolute left-[3px] top-[3px] bottom-[3px] w-[3px] rounded-full"
+                              style={{ backgroundColor: barColor }}
+                            />
+                            <div className="h-full pl-[11px] pr-1.5 py-[4px]">
+                              <div className="text-[11.5px] font-semibold leading-[1.25] truncate text-[var(--ev-text)] dark:text-[var(--ev-dark-text)]">
+                                {ev.title}
+                              </div>
+                              <div className="text-[10.5px] leading-[1.25] tabular-nums truncate text-[var(--ev-subtext)] dark:text-[var(--ev-dark-subtext)]">
+                                {formatTimeRange(dragMove.currentStart, dragMove.currentEnd)}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
                   </div>
                 );
               })}
