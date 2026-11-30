@@ -31,9 +31,10 @@ export function isDownloadedAppRuntime(): boolean {
   const iosStandalone =
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
   const nativeBridge = Boolean(win.electronAPI || win.Capacitor);
+  const electronUa = /Electron\//i.test(window.navigator.userAgent || '');
   const androidTwa =
     typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
-  return Boolean(standaloneMatch || iosStandalone || nativeBridge || androidTwa);
+  return Boolean(standaloneMatch || iosStandalone || nativeBridge || electronUa || androidTwa);
 }
 
 export function usePWAInstall() {

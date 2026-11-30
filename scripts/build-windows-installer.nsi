@@ -6,7 +6,7 @@ Unicode True
 InstallDir "$LOCALAPPDATA\Programs\Calander.Q"
 InstallDirRegKey HKCU "Software\CalanderQ" "InstallDir"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor zlib
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "public/favicon.ico"

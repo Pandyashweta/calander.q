@@ -1,38 +1,31 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
-  ArrowUpDown,
   Bell,
   Calendar,
   CalendarDays,
-  Check,
-  CheckCircle2,
   CloudSun,
   Download,
   ExternalLink,
-  FileText,
   Globe,
-  Keyboard,
   LocateFixed,
   LogOut,
+  MapPin,
   Monitor,
   Moon,
   RefreshCw,
   Search,
-  Smartphone,
   Sun,
-  Upload,
+  Trash2,
 } from 'lucide-react';
 import {
-  CalendarEvent,
   CalendarLayer,
   GoogleUserProfile,
   TimezoneOption,
   WorldCalendarGroupId,
   WorldCalendarSystemId,
 } from '../types/calendar';
-import { WeatherUnits } from '../services/weatherService';
+import { ResolvedLocation, WeatherBundle, WeatherUnits } from '../services/weatherService';
 import {
   MASTER_REFERENCE_LINKS,
   WORLD_CALENDAR_GROUPS,
@@ -40,21 +33,13 @@ import {
   convertToWorldCalendar,
 } from '../data/worldCalendars';
 import { COLOR_THEMES, MONTH_NAMES, TIMEZONE_OPTIONS } from '../utils/dateUtils';
-import {
-  HOLIDAY_REGIONS,
-  HolidayRegionCode,
-  getRegionLabel,
-} from '../utils/deviceUtils';
-import { buildIcs, downloadIcs, parseIcsEvents } from '../utils/icsExport';
-import { validateIcsUploadFile } from '../utils/security';
+import { LocationAutocompleteInput } from './LocationAutocompleteInput';
 
 export type SettingsTab =
   | 'festivals'
   | 'world'
   | 'display'
   | 'notifications'
-  | 'sync'
-  | 'shortcuts'
   | 'google'
   | 'apps';
 
@@ -90,56 +75,16 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ', flag: 'IN', region: 'Punjab, India' },
 ];
 
-const SHORTCUT_CATEGORIES = [
-  {
-    name: 'Navigation & Views',
-    items: [
-      { keys: ['T'], desc: 'Jump to Today' },
-      { keys: ['D', 'or', '1'], desc: 'Day view' },
-      { keys: ['3'], desc: '3-Day view' },
-      { keys: ['5'], desc: '5-Day view' },
-      { keys: ['W'], desc: 'Week view' },
-      { keys: ['M'], desc: 'Month view' },
-      { keys: ['J', 'or', '→'], desc: 'Next period' },
-      { keys: ['K', 'or', '←'], desc: 'Previous period' },
-      { keys: ['.'], desc: 'Go to date or festival' },
-    ],
-  },
-  {
-    name: 'Events & Actions',
-    items: [
-      { keys: ['C', 'or', 'N'], desc: 'New event' },
-      { keys: ['⌘/Ctrl', 'K'], desc: 'Command menu' },
-      { keys: ['/'], desc: 'Search events & festivals' },
-      { keys: ['⌘/Ctrl', 'E'], desc: 'Import / export .ics' },
-      { keys: ['S'], desc: 'Share availability' },
-      { keys: ['Esc'], desc: 'Close dialog' },
-    ],
-  },
-  {
-    name: 'Workspace',
-    items: [
-      { keys: ['['], desc: 'Toggle left sidebar' },
-      { keys: [']'], desc: 'Toggle right panel' },
-      { keys: ['H'], desc: 'Toggle holidays & festivals' },
-      { keys: ['G'], desc: 'Toggle Gujarati Tithis' },
-      { keys: ['⌘/Ctrl', ','], desc: 'Open Settings' },
-      { keys: ['?'], desc: 'Keyboard shortcuts' },
-    ],
-  },
-];
-
 interface SettingsModalProps {
   open?: boolean;
   initialTab?: SettingsTab;
   onSelectTab?: (tab: SettingsTab) => void;
+  isInstalledApp?: boolean;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   anchorDate: Date;
   layers: CalendarLayer[];
-  events: CalendarEvent[];
   gujaratiScript: boolean;
-  holidayRegion: HolidayRegionCode;
   primaryCalendar: WorldCalendarSystemId;
   enabledWorldCalendars: WorldCalendarSystemId[];
   headerSubCalendar: WorldCalendarSystemId | 'none';
@@ -152,11 +97,13 @@ interface SettingsModalProps {
   googleError: string | null;
   weatherLocationQuery: string;
   weatherUnits: WeatherUnits;
+  weatherData?: WeatherBundle | null;
+  weatherLoading?: boolean;
+  weatherError?: string | null;
   onClose: () => void;
   onToggleLayer: (layerId: string) => void;
-  onToggleAllCultural: () => void;
+  onDeleteCustomCalendar?: (layerId: string) => void;
   onToggleGujaratiScript: () => void;
-  onSetHolidayRegion: (region: HolidayRegionCode) => void;
   onSetPrimaryCalendar: (id: WorldCalendarSystemId) => void;
   onToggleWorldCalendar: (id: WorldCalendarSystemId) => void;
   onEnableAllWorldCalendars: (enable: boolean) => void;
@@ -164,12 +111,12 @@ interface SettingsModalProps {
   onSetPrimaryTz: (tz: TimezoneOption) => void;
   onSetSecondaryTz: (tz: TimezoneOption) => void;
   onSetWeatherLocationQuery: (city: string) => void;
+  onSelectWeatherLocation?: (loc: ResolvedLocation) => void;
   onSetWeatherUnits: (units: WeatherUnits) => void;
   onUseWeatherGeolocation: () => void;
   onGoogleSignIn: () => void;
   onGoogleSync: () => void;
   onGoogleLogout: () => void;
-  onImportEvents: (importedEvents: CalendarEvent[]) => void;
   onOpenDownloadHub?: () => void;
   notificationsEnabled?: boolean;
   notificationLeadMinutes?: number;
@@ -253,7 +200,7 @@ const NAV_GROUPS: Array<{
   {
     title: 'Calendars',
     items: [
-      { id: 'festivals', label: 'Holidays & Calendars', icon: CalendarDays },
+      { id: 'festivals', label: 'My Calendars', icon: CalendarDays },
       { id: 'world', label: 'World Calendars', icon: Globe },
     ],
   },
@@ -262,15 +209,13 @@ const NAV_GROUPS: Array<{
     items: [
       { id: 'display', label: 'Display & Weather', icon: CloudSun },
       { id: 'notifications', label: 'Notifications', icon: Bell },
-      { id: 'shortcuts', label: 'Keyboard Shortcuts', icon: Keyboard },
     ],
   },
   {
     title: 'Connections',
     items: [
-      { id: 'sync', label: 'Import & Export', icon: ArrowUpDown },
       { id: 'google', label: 'Google Calendar', icon: Calendar },
-      { id: 'apps', label: 'Desktop & Mobile', icon: Smartphone },
+      { id: 'apps', label: 'Windows App', icon: Monitor },
     ],
   },
 ];
@@ -279,13 +224,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   open = true,
   initialTab = 'festivals',
   onSelectTab,
+  isInstalledApp = false,
   darkMode,
   onToggleDarkMode,
   anchorDate,
   layers,
-  events,
   gujaratiScript,
-  holidayRegion,
   primaryCalendar,
   enabledWorldCalendars,
   headerSubCalendar,
@@ -296,10 +240,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   googleError,
   weatherLocationQuery,
   weatherUnits,
+  weatherData = null,
+  weatherLoading = false,
+  weatherError = null,
   onClose,
   onToggleLayer,
+  onDeleteCustomCalendar,
   onToggleGujaratiScript,
-  onSetHolidayRegion,
   onSetPrimaryCalendar,
   onToggleWorldCalendar,
   onEnableAllWorldCalendars,
@@ -307,43 +254,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSetPrimaryTz,
   onSetSecondaryTz,
   onSetWeatherLocationQuery,
+  onSelectWeatherLocation,
   onSetWeatherUnits,
   onUseWeatherGeolocation,
   onGoogleSignIn,
   onGoogleSync,
   onGoogleLogout,
-  onImportEvents,
   onOpenDownloadHub,
   notificationsEnabled = false,
   notificationLeadMinutes = 10,
   onToggleNotifications,
   onSetNotificationLeadMinutes,
   onSendTestNotification,
-  showToast,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const safeInitialTab: SettingsTab =
+    isInstalledApp && initialTab === 'apps' ? 'display' : initialTab;
+  const [tab, setTab] = useState<SettingsTab>(safeInitialTab);
   const [worldFilter, setWorldFilter] = useState('');
   const [worldGroupFilter, setWorldGroupFilter] = useState<WorldCalendarGroupId | 'all'>('all');
-  const [shortcutFilter, setShortcutFilter] = useState('');
-  const [shortcutOs, setShortcutOs] = useState<'mac' | 'win'>(() =>
-    typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? 'mac' : 'win'
-  );
   const [cityDraft, setCityDraft] = useState(weatherLocationQuery);
-
-  const [selectedExportLayers, setSelectedExportLayers] = useState<Set<string>>(
-    () => new Set(layers.filter((l) => l.type === 'personal' || l.type === 'custom').map((l) => l.id))
-  );
-  const [importStatus, setImportStatus] = useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
-  const [exportSuccess, setExportSuccess] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const exportableLayers = useMemo(
-    () => layers.filter((l) => l.type === 'personal' || l.type === 'custom' || l.type === 'google'),
-    [layers]
-  );
 
   React.useEffect(() => {
     setCityDraft(weatherLocationQuery);
@@ -351,18 +280,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   React.useEffect(() => {
     if (open) {
-      setTab(initialTab);
-      setImportStatus(null);
-      setExportSuccess(false);
-      setSelectedExportLayers(
-        new Set(
-          layers
-            .filter((l) => l.type === 'personal' || l.type === 'custom' || l.type === 'google')
-            .map((l) => l.id)
-        )
-      );
+      setTab(isInstalledApp && initialTab === 'apps' ? 'display' : initialTab);
     }
-  }, [open, initialTab, layers]);
+  }, [open, initialTab, isInstalledApp]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -373,6 +293,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const visibleNavGroups = useMemo(
+    () =>
+      NAV_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !(isInstalledApp && item.id === 'apps')),
+      })).filter((group) => group.items.length > 0),
+    [isInstalledApp]
+  );
+
   const allTimezoneOptions = useMemo(() => {
     const map = new Map<string, TimezoneOption>();
     if (primaryTz) map.set(primaryTz.id, primaryTz);
@@ -382,17 +311,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     return Array.from(map.values());
   }, [primaryTz, secondaryTz]);
-
-  const regionalHolidayLayers = useMemo(
-    () =>
-      layers.filter(
-        (l) =>
-          l.id === 'national-holidays' ||
-          l.id === 'indian-festivals' ||
-          l.id === 'gujarati-calendar'
-      ),
-    [layers]
-  );
 
   const globalObservanceLayers = useMemo(
     () => layers.filter((l) => l.id === 'world-observances' || l.id === 'global-days'),
@@ -427,67 +345,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }));
   }, [anchorDate, gujaratiScript, worldFilter, worldGroupFilter]);
 
-  const eventsToExport = useMemo(
-    () => events.filter((ev) => selectedExportLayers.has(ev.calendarId)),
-    [events, selectedExportLayers]
-  );
-
-  const handleDownloadIcs = () => {
-    const icsText = buildIcs(eventsToExport, layers, {
-      calendarName: 'Calander.Q Export',
-      timezone: primaryTz.id,
-      scope: 'all',
-    });
-    const dateStr = new Date().toISOString().split('T')[0];
-    downloadIcs(`calander-q-export-${dateStr}.ics`, icsText);
-    setExportSuccess(true);
-    showToast?.(`Exported ${eventsToExport.length} events to .ics`);
-    window.setTimeout(() => setExportSuccess(false), 3000);
-  };
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const check = validateIcsUploadFile(file);
-    if (check.ok === false) {
-      setImportStatus({ type: 'error', message: check.message });
-      e.target.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const content = String(ev.target?.result || '');
-        const parsed = parseIcsEvents(content, 'personal');
-        if (parsed.length === 0) {
-          setImportStatus({
-            type: 'error',
-            message: 'No valid events were found in that .ics file.',
-          });
-          return;
-        }
-        onImportEvents(parsed);
-        setImportStatus({
-          type: 'success',
-          message: `Added ${parsed.length} event${parsed.length === 1 ? '' : 's'} to your calendar.`,
-        });
-        showToast?.(`Imported ${parsed.length} events from .ics`);
-      } catch {
-        setImportStatus({
-          type: 'error',
-          message: 'Could not read that .ics file. Please check the file format.',
-        });
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  const formatShortcutKey = (key: string) => {
-    if (key === '⌘/Ctrl') return shortcutOs === 'mac' ? '⌘' : 'Ctrl';
-    return key;
-  };
-
   if (!open) return null;
 
   return (
@@ -513,7 +370,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           aria-label="Settings sections"
           className="px-2.5 pb-3 md:pb-5 flex md:flex-col gap-4 overflow-x-auto md:overflow-x-visible md:overflow-y-auto cal-scroll flex-1"
         >
-          {NAV_GROUPS.map((group) => (
+          {visibleNavGroups.map((group) => (
             <div key={group.title} className="flex md:flex-col gap-0.5 shrink-0">
               <div className="hidden md:block px-2.5 pt-2 pb-1 text-[11px] font-medium text-[#8C8C88] dark:text-[#71717A]">
                 {group.title}
@@ -568,80 +425,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       {/* Main Content Pane — Quiet, Flat, Editorial Settings */}
       <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden cal-scroll px-5 sm:px-10 md:px-14 py-7 sm:py-10 bg-white dark:bg-[#111114]">
         <div className="max-w-[680px] w-full">
-          {/* ==================== TAB 1: HOLIDAYS & CALENDARS ==================== */}
+          {/* ==================== TAB 1: MY CALENDARS ==================== */}
           {tab === 'festivals' && (
             <div className="space-y-9">
               <div>
                 <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#18181B] dark:text-white">
-                  Holidays &amp; Calendars
+                  My Calendars
                 </h1>
                 <p className="text-[13px] text-[#71717A] dark:text-[#A1A1AA] mt-1">
-                  Pick your country for public holidays and choose which festival layers show on your calendar.
+                  Manage your personal calendars and global observances. For Indian Festivals, Gujarati Tithis, and other calendar systems, open World Calendars.
                 </p>
               </div>
 
-              {/* Country / Region Row */}
-              <div className="border-t border-[#ECECE9] dark:border-[#24242B] pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                    Country &amp; region
-                  </div>
-                  <div className="text-[12px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
-                    Sets which national public holidays are displayed.
-                  </div>
-                </div>
-                <select
-                  value={holidayRegion}
-                  onChange={(e) => onSetHolidayRegion(e.target.value as HolidayRegionCode)}
-                  className="w-full sm:w-[210px] h-[34px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md px-2.5 text-[13px] text-[#18181B] dark:text-[#F4F4F5] focus:outline-none focus:border-[#18181B] dark:focus:border-[#A1A1AA]"
-                >
-                  {HOLIDAY_REGIONS.map((reg) => (
-                    <option key={reg.code} value={reg.code}>
-                      {reg.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Regional Holidays & Festivals */}
+              {/* Personal Calendars */}
               <section className="space-y-1">
                 <h2 className="text-[12px] font-medium text-[#71717A] dark:text-[#A1A1AA] pb-2 border-b border-[#ECECE9] dark:border-[#24242B]">
-                  Regional holidays &amp; festivals
+                  Personal calendars
                 </h2>
                 <div className="divide-y divide-[#F2F2EF] dark:divide-[#202026]">
-                  {regionalHolidayLayers.map((layer) => {
-                    const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.crimson;
+                  {localLayers.map((layer) => {
+                    const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.blue;
                     return (
-                      <div key={layer.id} className="py-3.5 flex items-center justify-between gap-4">
-                        <div className="flex items-start gap-3 min-w-0">
+                      <div key={layer.id} className="py-3 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: theme.dot }}
                           />
-                          <div className="min-w-0">
-                            <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                              {layer.id === 'national-holidays'
-                                ? `Public Holidays (${getRegionLabel(holidayRegion)})`
-                                : layer.id === 'gujarati-calendar'
-                                ? 'Gujarati Tithis & Panchang'
-                                : layer.name}
-                            </div>
-                            {layer.description && (
-                              <div className="text-[12px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5 leading-snug">
-                                {layer.description}
-                              </div>
-                            )}
-                          </div>
+                          <span className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5] truncate">
+                            {layer.name}
+                          </span>
                         </div>
-
                         <div className="flex items-center gap-2.5 shrink-0">
-                          {layer.id === 'gujarati-calendar' && layer.visible && (
+                          {layer.type === 'custom' && onDeleteCustomCalendar && (
                             <button
                               type="button"
-                              onClick={onToggleGujaratiScript}
-                              className="px-2 py-0.5 rounded border border-[#DCDCD8] dark:border-[#2E2E36] text-[11px] font-medium text-[#52525B] dark:text-[#D4D4D8] hover:bg-[#F4F4F2] dark:hover:bg-[#1E1E24] cursor-pointer"
+                              onClick={() => onDeleteCustomCalendar(layer.id)}
+                              title={`Delete "${layer.name}"`}
+                              aria-label={`Delete ${layer.name}`}
+                              className="p-1.5 rounded-md text-[#8C8C88] dark:text-[#71717A] hover:text-[#DC2626] dark:hover:text-red-400 hover:bg-[#FEE2E2]/60 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
                             >
-                              {gujaratiScript ? 'ગુજરાતી' : 'English'}
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                           <Switch
@@ -657,71 +481,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </section>
 
               {/* Global & Cultural Observances */}
-              <section className="space-y-1">
-                <h2 className="text-[12px] font-medium text-[#71717A] dark:text-[#A1A1AA] pb-2 border-b border-[#ECECE9] dark:border-[#24242B]">
-                  Global observances
-                </h2>
-                <div className="divide-y divide-[#F2F2EF] dark:divide-[#202026]">
-                  {globalObservanceLayers.map((layer) => {
-                    const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.teal;
-                    return (
-                      <div key={layer.id} className="py-3.5 flex items-center justify-between gap-4">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"
-                            style={{ backgroundColor: theme.dot }}
-                          />
-                          <div className="min-w-0">
-                            <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                              {layer.name}
-                            </div>
-                            {layer.description && (
-                              <div className="text-[12px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5 leading-snug">
-                                {layer.description}
+              {globalObservanceLayers.length > 0 && (
+                <section className="space-y-1">
+                  <h2 className="text-[12px] font-medium text-[#71717A] dark:text-[#A1A1AA] pb-2 border-b border-[#ECECE9] dark:border-[#24242B]">
+                    Global observances
+                  </h2>
+                  <div className="divide-y divide-[#F2F2EF] dark:divide-[#202026]">
+                    {globalObservanceLayers.map((layer) => {
+                      const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.teal;
+                      return (
+                        <div key={layer.id} className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"
+                              style={{ backgroundColor: theme.dot }}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
+                                {layer.name}
                               </div>
-                            )}
+                              {layer.description && (
+                                <div className="text-[12px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5 leading-snug">
+                                  {layer.description}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                        <Switch
-                          checked={layer.visible}
-                          onChange={() => onToggleLayer(layer.id)}
-                          label={`Toggle ${layer.name}`}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* Personal Calendars */}
-              <section className="space-y-1">
-                <h2 className="text-[12px] font-medium text-[#71717A] dark:text-[#A1A1AA] pb-2 border-b border-[#ECECE9] dark:border-[#24242B]">
-                  Personal calendars
-                </h2>
-                <div className="divide-y divide-[#F2F2EF] dark:divide-[#202026]">
-                  {localLayers.map((layer) => {
-                    const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.blue;
-                    return (
-                      <div key={layer.id} className="py-3 flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: theme.dot }}
+                          <Switch
+                            checked={layer.visible}
+                            onChange={() => onToggleLayer(layer.id)}
+                            label={`Toggle ${layer.name}`}
                           />
-                          <span className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                            {layer.name}
-                          </span>
                         </div>
-                        <Switch
-                          checked={layer.visible}
-                          onChange={() => onToggleLayer(layer.id)}
-                          label={`Toggle ${layer.name}`}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
             </div>
           )}
 
@@ -896,11 +692,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               </div>
                             </div>
 
-                            <Switch
-                              checked={enabledSet.has(meta.id)}
-                              onChange={() => onToggleWorldCalendar(meta.id)}
-                              label={`Toggle ${meta.name}`}
-                            />
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              {meta.id === 'gujarati-vikram' && enabledSet.has(meta.id) && (
+                                <button
+                                  type="button"
+                                  onClick={onToggleGujaratiScript}
+                                  className="px-2 py-0.5 rounded border border-[#DCDCD8] dark:border-[#2E2E36] text-[11px] font-medium text-[#52525B] dark:text-[#D4D4D8] hover:bg-[#F4F4F2] dark:hover:bg-[#1E1E24] cursor-pointer"
+                                >
+                                  {gujaratiScript ? 'ગુજરાતી' : 'English'}
+                                </button>
+                              )}
+                              <Switch
+                                checked={enabledSet.has(meta.id)}
+                                onChange={() => onToggleWorldCalendar(meta.id)}
+                                label={`Toggle ${meta.name}`}
+                              />
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1068,279 +875,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (cityDraft.trim()) onSetWeatherLocationQuery(cityDraft.trim());
+                <LocationAutocompleteInput
+                  value={cityDraft}
+                  onChange={setCityDraft}
+                  onSelectLocation={(loc) => {
+                    if (onSelectWeatherLocation) {
+                      onSelectWeatherLocation(loc);
+                    } else {
+                      onSetWeatherLocationQuery(loc.formattedAddress || loc.name);
+                    }
                   }}
-                  className="flex flex-col sm:flex-row gap-2"
-                >
-                  <input
-                    type="text"
-                    value={cityDraft}
-                    onChange={(e) => setCityDraft(e.target.value)}
-                    placeholder="City or region (e.g. London, Mumbai, New York)"
-                    className="flex-1 h-[36px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md px-3 text-[13px] text-[#18181B] dark:text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#18181B]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!cityDraft.trim()}
-                    className="h-[36px] px-4 rounded-md bg-[#18181B] dark:bg-[#F4F4F5] hover:bg-[#27272A] dark:hover:bg-white disabled:opacity-40 text-white dark:text-[#111114] text-[13px] font-medium cursor-pointer shrink-0 transition-colors"
-                  >
-                    Save
-                  </button>
-                </form>
-
-                <button
-                  type="button"
-                  onClick={onUseWeatherGeolocation}
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white cursor-pointer"
-                >
-                  <LocateFixed className="w-3.5 h-3.5" />
-                  <span>Use my current location</span>
-                </button>
-              </section>
-            </div>
-          )}
-
-          {/* ==================== TAB 4: IMPORT & EXPORT (.ICS) ==================== */}
-          {tab === 'sync' && (
-            <div className="space-y-8">
-              <div>
-                <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#18181B] dark:text-white">
-                  Import &amp; Export
-                </h1>
-                <p className="text-[13px] text-[#71717A] dark:text-[#A1A1AA] mt-1">
-                  Move events in or out using standard iCalendar (.ics) files.
-                </p>
-              </div>
-
-              <section className="border-t border-[#ECECE9] dark:border-[#24242B] pt-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                      Export .ics file
-                    </div>
-                    <div className="text-[12px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
-                      Choose which calendars to include.
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 text-[12px] text-[#71717A]">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedExportLayers(new Set(exportableLayers.map((l) => l.id)))
-                      }
-                      className="hover:text-[#18181B] dark:hover:text-white cursor-pointer"
-                    >
-                      All
-                    </button>
-                    <span>·</span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedExportLayers(new Set())}
-                      className="hover:text-[#18181B] dark:hover:text-white cursor-pointer"
-                    >
-                      None
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {exportableLayers.map((layer) => {
-                    const checked = selectedExportLayers.has(layer.id);
-                    const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.blue;
-                    return (
-                      <button
-                        key={layer.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedExportLayers((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(layer.id)) next.delete(layer.id);
-                            else next.add(layer.id);
-                            return next;
-                          });
-                        }}
-                        className={`px-2.5 py-1 rounded-md border text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                          checked
-                            ? 'bg-[#F7F7F5] dark:bg-[#23232B] border-[#18181B] dark:border-[#F4F4F5] text-[#18181B] dark:text-white'
-                            : 'bg-transparent border-[#DCDCD8] dark:border-[#2E2E36] text-[#71717A]'
-                        }`}
-                      >
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: layer.customHex || theme.dot }}
-                        />
-                        <span>{layer.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <span className="text-[12px] text-[#71717A] tabular-nums">
-                    {selectedExportLayers.size === 0
-                      ? 'Select at least one calendar'
-                      : `${eventsToExport.length} event${eventsToExport.length === 1 ? '' : 's'} selected`}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={selectedExportLayers.size === 0}
-                    onClick={handleDownloadIcs}
-                    className="h-[34px] px-3.5 rounded-md bg-[#18181B] dark:bg-[#F4F4F5] hover:bg-[#27272A] dark:hover:bg-white disabled:opacity-40 text-white dark:text-[#111114] text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {exportSuccess ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
-                    <span>{exportSuccess ? 'Downloaded' : 'Download .ics'}</span>
-                  </button>
-                </div>
-              </section>
-
-              <section className="border-t border-[#ECECE9] dark:border-[#24242B] pt-5 space-y-3">
-                <div>
-                  <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                    Import .ics file
-                  </div>
-                  <div className="text-[12px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
-                    Works with Apple Calendar, Google Calendar, and Outlook exports.
-                  </div>
-                </div>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".ics,text/calendar"
-                  onChange={handleFileUpload}
-                  className="hidden"
+                  onSubmitText={(q) => onSetWeatherLocationQuery(q)}
+                  placeholder="Search city or region (e.g. Vadodara, Mumbai, London)"
+                  buttonLabel="Save"
+                  disabled={weatherLoading}
+                  size="md"
+                  clearOnSelect={false}
                 />
 
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full py-6 border border-dashed border-[#D4D4CF] dark:border-[#32323B] hover:border-[#18181B] dark:hover:border-[#A1A1AA] rounded-lg flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
-                >
-                  <Upload className="w-4 h-4 text-[#71717A]" />
-                  <span className="text-[13px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                    Choose a .ics file
-                  </span>
-                </button>
-
-                {importStatus && (
-                  <div
-                    className={`p-2.5 rounded-md text-[12.5px] flex items-center gap-2 ${
-                      importStatus.type === 'success'
-                        ? 'bg-[#EDF7F0] dark:bg-emerald-950/50 text-[#1D6F42] dark:text-emerald-300'
-                        : 'bg-[#FEF2F2] dark:bg-red-950/50 text-[#991B1B] dark:text-red-300'
-                    }`}
-                  >
-                    {importStatus.type === 'success' ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>{importStatus.message}</span>
+                {weatherError && (
+                  <div className="p-2.5 rounded-lg bg-[#FFF5F5] dark:bg-red-950/60 border border-[#F5C2C7] dark:border-red-800/60 text-[12px] text-[#8A1520] dark:text-red-300">
+                    {weatherError}
                   </div>
                 )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={onUseWeatherGeolocation}
+                    disabled={weatherLoading}
+                    className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white cursor-pointer disabled:opacity-50"
+                  >
+                    <LocateFixed className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
+                    <span>{weatherLoading ? 'Detecting location...' : 'Use my current location'}</span>
+                  </button>
+
+                  {weatherData?.location.formattedAddress && (
+                    <span className="inline-flex items-center gap-1 text-[12px] text-[#71717A] dark:text-[#A1A1AA]">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      <span>Active: {weatherData.location.formattedAddress}</span>
+                    </span>
+                  )}
+                </div>
               </section>
             </div>
           )}
 
-          {/* ==================== TAB 5: KEYBOARD SHORTCUTS ==================== */}
-          {tab === 'shortcuts' && (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#18181B] dark:text-white">
-                    Keyboard Shortcuts
-                  </h1>
-                  <p className="text-[13px] text-[#71717A] dark:text-[#A1A1AA] mt-1">
-                    Move around the calendar without reaching for the mouse.
-                  </p>
-                </div>
 
-                <div className="inline-flex p-0.5 rounded-md bg-[#F2F2EF] dark:bg-[#1C1C22] border border-[#E4E4E0] dark:border-[#2A2A32] text-[12px] font-medium">
-                  <button
-                    type="button"
-                    onClick={() => setShortcutOs('mac')}
-                    className={`px-2.5 py-1 rounded-[5px] cursor-pointer ${
-                      shortcutOs === 'mac'
-                        ? 'bg-white dark:bg-[#2B2B34] text-[#18181B] dark:text-white shadow-2xs'
-                        : 'text-[#71717A]'
-                    }`}
-                  >
-                    macOS
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShortcutOs('win')}
-                    className={`px-2.5 py-1 rounded-[5px] cursor-pointer ${
-                      shortcutOs === 'win'
-                        ? 'bg-white dark:bg-[#2B2B34] text-[#18181B] dark:text-white shadow-2xs'
-                        : 'text-[#71717A]'
-                    }`}
-                  >
-                    Windows
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={shortcutFilter}
-                  onChange={(e) => setShortcutFilter(e.target.value)}
-                  placeholder="Filter shortcuts…"
-                  className="w-full h-[36px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md pl-8 pr-3 text-[13px] text-[#18181B] dark:text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#18181B]"
-                />
-              </div>
-
-              <div className="space-y-6">
-                {SHORTCUT_CATEGORIES.map((cat) => {
-                  const filtered = cat.items.filter(
-                    (item) =>
-                      !shortcutFilter.trim() ||
-                      item.desc.toLowerCase().includes(shortcutFilter.toLowerCase()) ||
-                      item.keys.join(' ').toLowerCase().includes(shortcutFilter.toLowerCase())
-                  );
-                  if (filtered.length === 0) return null;
-                  return (
-                    <section key={cat.name}>
-                      <h2 className="text-[12px] font-medium text-[#71717A] pb-2 border-b border-[#ECECE9] dark:border-[#24242B]">
-                        {cat.name}
-                      </h2>
-                      <div className="divide-y divide-[#F2F2EF] dark:divide-[#202026]">
-                        {filtered.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="py-2.5 flex items-center justify-between gap-3 text-[13px]"
-                          >
-                            <span className="text-[#27272A] dark:text-[#E4E4E7]">{item.desc}</span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              {item.keys.map((k, ki) =>
-                                k === 'or' ? (
-                                  <span key={ki} className="text-[11px] text-[#A1A1AA] px-0.5">
-                                    or
-                                  </span>
-                                ) : (
-                                  <kbd
-                                    key={ki}
-                                    className="px-1.5 py-0.5 text-[11px] font-mono bg-[#F7F7F5] dark:bg-[#1E1E26] border border-[#E2E2DE] dark:border-[#32323B] rounded text-[#18181B] dark:text-[#F4F4F5]"
-                                  >
-                                    {formatShortcutKey(k)}
-                                  </kbd>
-                                )
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {/* ==================== TAB 6: GOOGLE CALENDAR ==================== */}
           {tab === 'google' && (
@@ -1523,15 +1104,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {/* ==================== TAB 8: APPS ==================== */}
-          {tab === 'apps' && (
+          {/* ==================== TAB 8: APPS (BROWSER ONLY) ==================== */}
+          {tab === 'apps' && !isInstalledApp && (
             <div className="space-y-6">
               <div>
                 <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#18181B] dark:text-white">
-                  Desktop &amp; Mobile
+                  Windows Desktop App
                 </h1>
                 <p className="text-[13px] text-[#71717A] dark:text-[#A1A1AA] mt-1">
-                  Install Calander.Q as a standalone offline app on your computer or phone.
+                  Download the single Windows 64-bit package installer (.exe) for offline local mode.
                 </p>
               </div>
 
@@ -1540,21 +1121,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Monitor className="w-4 h-4 mt-0.5 text-[#52525B] dark:text-[#A1A1AA] shrink-0" />
                   <div>
                     <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                      macOS, Windows &amp; Linux
+                      Windows 10 &amp; 11 (64-bit .exe)
                     </div>
                     <p className="text-[12.5px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
-                      Runs in its own clean desktop window with local storage and offline support.
-                    </p>
-                  </div>
-                </div>
-                <div className="py-4 flex items-start gap-3.5">
-                  <Smartphone className="w-4 h-4 mt-0.5 text-[#52525B] dark:text-[#A1A1AA] shrink-0" />
-                  <div>
-                    <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                      iOS &amp; Android
-                    </div>
-                    <p className="text-[12.5px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
-                      Add directly to your home screen for quick full-screen access.
+                      Dedicated desktop installer with its own app icon, Start Menu shortcut, and offline local storage.
                     </p>
                   </div>
                 </div>
@@ -1567,7 +1137,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="h-[36px] px-4 rounded-md bg-[#18181B] dark:bg-[#F4F4F5] hover:bg-[#27272A] dark:hover:bg-white text-white dark:text-[#111114] text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Open Download Hub</span>
+                  <span>Open Windows Download Page</span>
                 </button>
               )}
             </div>

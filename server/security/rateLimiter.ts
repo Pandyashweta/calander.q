@@ -117,7 +117,7 @@ export const rateLimiters = {
   apiGeneral: createRateLimiter({
     name: 'api-general',
     windowMs: 60 * 1000,
-    maxRequests: 120,
+    maxRequests: 300,
     blockDurationMs: 2 * 60 * 1000,
   }),
   // Authentication endpoints (login, signup, verify, reset)
@@ -136,12 +136,12 @@ export const rateLimiters = {
     blockDurationMs: 15 * 60 * 1000,
     message: 'Too many email requests. Please wait before trying again.',
   }),
-  // Weather & Geocode external proxy (protects API quotas)
+  // Weather & Geocode external proxy (protects API quotas while supporting live typing)
   externalProxy: createRateLimiter({
     name: 'external-proxy',
     windowMs: 60 * 1000,
-    maxRequests: 45,
-    blockDurationMs: 3 * 60 * 1000,
+    maxRequests: 120,
+    blockDurationMs: 2 * 60 * 1000,
     message: 'Too many location or weather lookups. Please wait a moment.',
   }),
   // Waitlist signups
@@ -156,7 +156,7 @@ export const rateLimiters = {
   downloads: createRateLimiter({
     name: 'downloads',
     windowMs: 10 * 60 * 1000,
-    maxRequests: 200,
+    maxRequests: 500,
     blockDurationMs: 10 * 60 * 1000,
     message: 'Download rate limit reached. Please wait a few minutes.',
   }),

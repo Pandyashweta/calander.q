@@ -1,88 +1,58 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
 import {
+  AppWindow,
   Check,
-  Copy,
   Download,
-  ExternalLink,
-  Laptop,
+  Feather,
   Loader2,
-  Share,
-  Smartphone,
+  Monitor,
+  RefreshCw,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import {
-  DevicePlatform,
-  detectDeviceInfo,
-} from '../utils/deviceUtils';
-import { LegalDocId } from './LegalModal';
 import { LandingFooter } from './LandingFooter';
 import featureDevicesImage from '../assets/images/calander_q_devices_showcase_1795951759652.jpg';
 
 interface AppDownloadHubProps {
   onOpenCalendar: () => void;
-  onOpenLegal: (doc: LegalDocId) => void;
-  onOpenAbout: () => void;
   showToast?: (msg: string) => void;
 }
 
 interface PackagedBinaryInfo {
   filename: string;
   url: string;
+  chunkUrl?: string;
   sizeBytes: number;
+  sha256?: string;
   ext?: string;
-}
-
-interface AvailablePackages {
-  windows: PackagedBinaryInfo | null;
-  macos: PackagedBinaryInfo | null;
-  linux: PackagedBinaryInfo | null;
 }
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const FEATURE_DEVICES_IMAGE = featureDevicesImage;
 
-const PLATFORMS: Array<{
-  id: DevicePlatform;
-  label: string;
-  category: 'desktop' | 'mobile';
-  appSummary: string;
-}> = [
+const DESKTOP_EXPERIENCE_NOTES = [
   {
-    id: 'windows',
-    label: 'Windows',
-    category: 'desktop',
-    appSummary:
-      'Windows 64-bit setup installer (.exe) - installs Calander.Q cleanly with its own icon, Start Menu shortcut, and offline local mode.',
+    id: 'one-click',
+    icon: AppWindow,
+    title: 'Always one click away',
+    description:
+      'Pin it to your taskbar or open it from the system tray whenever you need to check your week.',
   },
   {
-    id: 'macos',
-    label: 'macOS',
-    category: 'desktop',
-    appSummary:
-      'Download the macOS desktop app package or install directly to your macOS Dock via Safari (File → Add to Dock) or Chrome/Brave.',
+    id: 'offline',
+    icon: WifiOff,
+    title: 'Stays ready without Wi-Fi',
+    description:
+      'Your events, calendars, and preferences stay saved on your PC, so everything opens fast even offline.',
   },
   {
-    id: 'ios',
-    label: 'iPhone & iPad',
-    category: 'mobile',
-    appSummary:
-      'Open in Safari → tap Share → Add to Home Screen. Launches full-screen with its own app icon and unlocks offline local storage.',
-  },
-  {
-    id: 'android',
-    label: 'Android',
-    category: 'mobile',
-    appSummary:
-      'Open in Chrome or Brave → tap Install App (or ⋮ → Install app). Android installs a standalone app directly into your App Drawer & Home Screen.',
-  },
-  {
-    id: 'linux',
-    label: 'Linux',
-    category: 'desktop',
-    appSummary:
-      'Download the standalone Linux desktop app package (.AppImage) or install via Chrome, Edge, or Brave as a standalone desktop window.',
+    id: 'lightweight',
+    icon: Feather,
+    title: 'Easy to keep, easy to remove',
+    description:
+      'One quick install with no background junk—and if you ever uninstall it, Windows removes it cleanly.',
   },
 ];
 
@@ -93,134 +63,116 @@ function formatSizeMb(bytes: number): string {
 
 export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
   onOpenCalendar,
-  onOpenLegal,
-  onOpenAbout,
   showToast,
 }) => {
-  const detected = useMemo(() => detectDeviceInfo(), []);
-  const isEmbeddedFrame = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.self !== window.top;
-    } catch {
-      return true;
-    }
-  }, []);
-
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [selectedPlatform, setSelectedPlatform] = useState<DevicePlatform>(detected.platform);
-  const [copiedAppLink, setCopiedAppLink] = useState(false);
-  const [packagesLoaded, setPackagesLoaded] = useState(false);
-  const [packages, setPackages] = useState<AvailablePackages>({
-    windows: null,
-    macos: null,
-    linux: null,
-  });
+  const [imgError, setImgError] = useState(false);
+  const [checkingPackage, setCheckingPackage] = useState(true);
+  const [windowsPackage, setWindowsPackage] = useState<PackagedBinaryInfo | null>(null);
   const [downloadState, setDownloadState] = useState<{
     active: boolean;
     loadedBytes: number;
     totalBytes: number;
+    completed: boolean;
     error: string | null;
-  }>({ active: false, loadedBytes: 0, totalBytes: 0, error: null });
+  }>({ active: false, loadedBytes: 0, totalBytes: 0, completed: false, error: null });
   const downloadAbortRef = useRef<AbortController | null>(null);
-  const { canInstall, isInstalled, install } = usePWAInstall();
+  const { isInstalled } = usePWAInstall();
 
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const onScroll = () => setScrolled(el.scrollTop > 32);
+    const onScroll = () => setScrolled(el.scrollTop > 28);
     onScroll();
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/downloads/available')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active) return;
-        if (data) {
-          setPackages({
-            windows: data.windows || null,
-            macos: data.macos || null,
-            linux: data.linux || null,
-          });
-        }
-        setPackagesLoaded(true);
-      })
-      .catch(() => {
-        if (active) setPackagesLoaded(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const directInstallUrl = `${origin}/`;
-  const directAppUrl = `${origin}/?open=calendar`;
-  const activeMeta = PLATFORMS.find((p) => p.id === selectedPlatform) || PLATFORMS[0];
-  const isMobileSelected = activeMeta.category === 'mobile';
-  const isCurrentDevice = selectedPlatform === detected.platform;
-
-  const activePackage: PackagedBinaryInfo | null =
-    selectedPlatform === 'windows'
-      ? packages.windows
-      : selectedPlatform === 'macos'
-      ? packages.macos
-      : selectedPlatform === 'linux'
-      ? packages.linux
-      : null;
-
-  const copyInstallLink = (url: string, msg: string) => {
-    navigator.clipboard?.writeText(url).then(
-      () => {
-        setCopiedAppLink(true);
-        showToast?.(msg);
-        window.setTimeout(() => setCopiedAppLink(false), 2200);
-      },
-      () => showToast?.('Copy the link manually from your address bar.')
-    );
-  };
-
-  const handleNativeInstall = async () => {
-    if (!canInstall) return;
-    const outcome = await install();
-    if (outcome === 'accepted') {
-      showToast?.('Calander.Q installed as a standalone app! Local & offline mode unlocked.');
+  const fetchWindowsPackage = async () => {
+    setCheckingPackage(true);
+    try {
+      const resp = await fetch('/api/downloads/available', { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        setWindowsPackage(data?.windows || null);
+      } else {
+        setWindowsPackage(null);
+      }
+    } catch {
+      setWindowsPackage(null);
+    } finally {
+      setCheckingPackage(false);
     }
   };
+
+  useEffect(() => {
+    void fetchWindowsPackage();
+  }, []);
 
   const handleCancelDownload = () => {
     downloadAbortRef.current?.abort();
     downloadAbortRef.current = null;
-    setDownloadState({ active: false, loadedBytes: 0, totalBytes: 0, error: null });
+    setDownloadState({
+      active: false,
+      loadedBytes: 0,
+      totalBytes: 0,
+      completed: false,
+      error: null,
+    });
     showToast?.('Download cancelled.');
   };
 
-  const handleChunkedDownload = async (pkg: PackagedBinaryInfo) => {
+  const handleChunkedDownload = async (initialPkg: PackagedBinaryInfo) => {
     if (downloadState.active) return;
 
     const controller = new AbortController();
     downloadAbortRef.current = controller;
-    const totalBytes = pkg.sizeBytes;
-    const CHUNK_SIZE = 8 * 1024 * 1024; // 8 MB chunks stay well under Cloud Run's 32 MB limit
-    const totalChunks = Math.ceil(totalBytes / CHUNK_SIZE);
-    const buffers: ArrayBuffer[] = new Array(totalChunks);
 
-    setDownloadState({ active: true, loadedBytes: 0, totalBytes, error: null });
+    // Always fetch latest verified package metadata so stale tabs never download a partial file
+    let pkg = initialPkg;
+    try {
+      const metaResp = await fetch('/api/downloads/available', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (metaResp.ok) {
+        const metaData = await metaResp.json();
+        if (metaData?.windows?.sizeBytes) {
+          pkg = metaData.windows as PackagedBinaryInfo;
+          setWindowsPackage(pkg);
+        }
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+    }
+
+    const totalBytes = pkg.sizeBytes;
+    const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB binary chunks stay safely inside all proxy limits
+    const totalChunks = Math.ceil(totalBytes / CHUNK_SIZE);
+    const assembled = new Uint8Array(totalBytes);
+    const receivedFlags = new Uint8Array(totalChunks);
+
+    setDownloadState({
+      active: true,
+      loadedBytes: 0,
+      totalBytes,
+      completed: false,
+      error: null,
+    });
 
     let completedBytes = 0;
     let nextChunkIdx = 0;
-    const CONCURRENCY = 3;
+    const CONCURRENCY = 2;
+
+    const baseChunkEndpoint = pkg.chunkUrl || '/api/downloads/chunk?target=windows';
+    const sep = baseChunkEndpoint.includes('?') ? '&' : '?';
 
     const fetchChunkWithRetry = async (chunkIdx: number): Promise<void> => {
       const start = chunkIdx * CHUNK_SIZE;
       const end = Math.min(start + CHUNK_SIZE - 1, totalBytes - 1);
       const expectedLen = end - start + 1;
-      const chunkUrl = `${pkg.url}?start=${start}&end=${end}`;
+      const chunkUrl = `${baseChunkEndpoint}${sep}start=${start}&end=${end}&expectedTotal=${totalBytes}`;
 
       let lastErr: Error | null = null;
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -231,21 +183,30 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
           const resp = await fetch(chunkUrl, {
             method: 'GET',
             credentials: 'same-origin',
+            cache: 'no-store',
             signal: controller.signal,
           });
           if (!resp.ok) {
             throw new Error(`HTTP ${resp.status}`);
           }
+          const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+          if (contentType.includes('text/html')) {
+            throw new Error('Download was interrupted by a network proxy');
+          }
           const buf = await resp.arrayBuffer();
           if (buf.byteLength !== expectedLen) {
             throw new Error(`Incomplete chunk (${buf.byteLength}/${expectedLen} bytes)`);
           }
-          buffers[chunkIdx] = buf;
-          completedBytes += buf.byteLength;
+          assembled.set(new Uint8Array(buf), start);
+          if (!receivedFlags[chunkIdx]) {
+            receivedFlags[chunkIdx] = 1;
+            completedBytes += buf.byteLength;
+          }
           setDownloadState({
             active: true,
             loadedBytes: completedBytes,
             totalBytes,
+            completed: false,
             error: null,
           });
           return;
@@ -253,7 +214,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
           if ((err as Error)?.name === 'AbortError') throw err;
           lastErr = err instanceof Error ? err : new Error('Network error');
           if (attempt < 2) {
-            await new Promise((r) => window.setTimeout(r, 500 * (attempt + 1)));
+            await new Promise((r) => window.setTimeout(r, 600 * (attempt + 1)));
           }
         }
       }
@@ -271,6 +232,21 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
 
       await Promise.all(workers);
 
+      if (completedBytes !== totalBytes || receivedFlags.some((f) => f !== 1)) {
+        throw new Error('Installer download was incomplete');
+      }
+
+      // Verify exact SHA-256 checksum before saving to disk so Windows NSIS integrity always passes
+      if (pkg.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+        const digestBuf = await crypto.subtle.digest('SHA-256', assembled);
+        const actualSha256 = Array.from(new Uint8Array(digestBuf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+        if (actualSha256 !== pkg.sha256.toLowerCase()) {
+          throw new Error('Checksum mismatch — file corrupted in transit');
+        }
+      }
+
       const mimeType =
         pkg.ext === '.zip'
           ? 'application/zip'
@@ -278,7 +254,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
           ? 'application/vnd.microsoft.portable-executable'
           : 'application/octet-stream';
 
-      const blob = new Blob(buffers, { type: mimeType });
+      const blob = new Blob([assembled], { type: mimeType });
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
@@ -288,372 +264,306 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
 
-      setDownloadState({ active: false, loadedBytes: totalBytes, totalBytes, error: null });
-      showToast?.(
-        pkg.ext === '.exe'
-          ? `Downloaded ${pkg.filename}! Double-click to install Calander.Q.`
-          : `Saved ${pkg.filename}!`
-      );
+      setDownloadState({
+        active: false,
+        loadedBytes: totalBytes,
+        totalBytes,
+        completed: true,
+        error: null,
+      });
+      showToast?.(`Verified & saved ${pkg.filename}. Double-click to install on Windows.`);
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') {
         return;
       }
       const msg =
         err instanceof Error ? err.message : 'Download interrupted. Please try again.';
-      setDownloadState({ active: false, loadedBytes: 0, totalBytes: 0, error: msg });
-      showToast?.('Download interrupted - please click Download again.');
+      setDownloadState({
+        active: false,
+        loadedBytes: 0,
+        totalBytes: 0,
+        completed: false,
+        error: msg,
+      });
+      showToast?.('Download failed integrity check — please click Download again.');
     } finally {
       downloadAbortRef.current = null;
     }
   };
 
+  const progressPct = downloadState.active
+    ? Math.min(
+        100,
+        Math.round((downloadState.loadedBytes / Math.max(1, downloadState.totalBytes)) * 100)
+      )
+    : 0;
+
   return (
     <MotionConfig reducedMotion="user">
       <div
         ref={scrollContainerRef}
-        style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}
-        className="h-screen overflow-y-auto dark-scroll website-dark bg-[#0A0908] text-white selection:bg-white selection:text-[#0A0908]"
+        className="h-screen overflow-y-auto dark-scroll website-dark bg-[#0A0908] text-[#F5F5F4] selection:bg-white selection:text-[#0A0908]"
       >
         {/* ==================== STICKY TOP NAVIGATION ==================== */}
         <header
-          className={`sticky top-0 z-40 h-[64px] bg-[#0A0908]/85 backdrop-blur-md transition-colors ${
+          className={`sticky top-0 z-40 h-[64px] bg-[#0A0908]/88 backdrop-blur-md transition-colors ${
             scrolled ? 'border-b border-white/[0.08]' : 'border-b border-transparent'
           }`}
         >
-          <div className="max-w-[1080px] mx-auto h-full px-5 sm:px-6 flex items-center justify-between gap-6">
+          <div className="max-w-[1120px] mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-8">
             <button
               type="button"
               onClick={() => scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="inline-flex items-center gap-2.5 text-[15px] font-medium tracking-[-0.02em] text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.02em] text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded"
             >
               <img
                 src="/android-chrome-192x192.png"
                 alt=""
                 className="w-5 h-5 object-contain shrink-0"
               />
-              <span>
+              <span className="font-display">
                 Calander<span className="text-[#B91C1C]">.Q</span>
               </span>
             </button>
-
-            <nav className="hidden md:flex items-center gap-7 text-[14px] font-normal text-[#858585]">
-              <span className="text-white whitespace-nowrap">Download</span>
-              <button
-                type="button"
-                onClick={onOpenAbout}
-                className="hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-              >
-                About
-              </button>
-            </nav>
 
             <motion.button
               type="button"
               onClick={onOpenCalendar}
               animate={{
-                backgroundColor: scrolled ? '#FFFFFF' : 'rgba(255, 255, 255, 0)',
+                backgroundColor: scrolled ? '#FFFFFF' : 'rgba(255, 255, 255, 0.08)',
                 color: scrolled ? '#0A0908' : '#FFFFFF',
               }}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-              className="inline-flex items-center justify-center h-[32px] px-3.5 rounded-[8px] text-[13.5px] font-medium cursor-pointer whitespace-nowrap"
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              className="inline-flex items-center justify-center h-[36px] px-4 rounded-[8px] text-[13.5px] font-medium cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
             >
               Open Calendar
             </motion.button>
           </div>
         </header>
 
-        {/* ==================== PAGE HEADER & PLATFORM SWITCHER ==================== */}
-        <section className="max-w-[1080px] mx-auto px-5 sm:px-6 pt-12 sm:pt-16 pb-10">
-
-          <motion.div
-            initial={{ opacity: 0.001, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
-            className="max-w-[760px]"
-          >
-            <div className="text-[12px] font-medium uppercase tracking-[0.14em] text-[#858585]">
-              Download App · Detected: {detected.label}
-              {isInstalled ? ' · Installed App Active' : ''}
-            </div>
-            <h1 className="mt-3 text-[36px] sm:text-[52px] font-medium tracking-[-0.03em] leading-[1.06]">
-              <span className="text-white block">
-                Download Calander<span className="text-[#B91C1C]">.Q</span>.
-              </span>
-              <span className="text-[#858585] block">Run on every device.</span>
-            </h1>
-            <p className="mt-4 text-[15px] sm:text-[16px] text-[#858585] max-w-[580px] leading-[1.45]">
-              Get the packaged desktop app or install directly on your phone for offline local mode
-              on Windows, macOS, Linux, iPhone, and Android.
-            </p>
-          </motion.div>
-
-          {/* Open Underline Platform Switcher */}
-          <motion.div
-            initial={{ opacity: 0.001, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.1, ease: EASE_OUT_EXPO }}
-            className="mt-10 border-b border-white/[0.08] flex flex-wrap items-center gap-x-6 gap-y-2"
-          >
-            {PLATFORMS.map((p) => {
-              const active = selectedPlatform === p.id;
-              const isDetected = detected.platform === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedPlatform(p.id)}
-                  className={`relative pb-3.5 pt-1 text-[13.5px] font-medium transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
-                    active ? 'text-white' : 'text-[#858585] hover:text-white'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2">
-                    {p.category === 'mobile' ? (
-                      <Smartphone className="w-3.5 h-3.5" />
-                    ) : (
-                      <Laptop className="w-3.5 h-3.5" />
-                    )}
-                    <span>{p.label}</span>
-                    {isDetected && (
-                      <span className="text-[11px] font-normal text-[#858585]">(This device)</span>
-                    )}
-                  </span>
-                  {active && (
-                    <motion.span
-                      layoutId="download-platform-underline"
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute left-0 right-0 -bottom-px h-[2px] bg-white"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </motion.div>
-        </section>
-
-        {/* ==================== STANDALONE APP DOWNLOAD SECTION ==================== */}
-        <section className="max-w-[1080px] mx-auto px-5 sm:px-6 pt-2 pb-24">
-          <motion.div
-            id="standalone-app"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.16, ease: EASE_OUT_EXPO }}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center"
-          >
-            <div className="lg:col-span-6 space-y-6">
-              <div className="flex items-center gap-4">
-                <img
-                  src="/android-chrome-192x192.png"
-                  alt="Calander.Q app icon"
-                  className="w-12 h-12 rounded-[12px] object-contain shrink-0"
-                />
-                <div>
-                  <div className="text-[11.5px] font-medium uppercase tracking-[0.12em] text-[#858585]">
-                    Standalone App · Offline &amp; Local Mode
+        {/* ==================== HERO: SINGLE WINDOWS INSTALLER ==================== */}
+        <main>
+          <section className="max-w-[1120px] mx-auto px-5 sm:px-8 pt-12 sm:pt-20 pb-16 sm:pb-24">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
+              {/* Left Column: Copy & Single Windows Installer Action */}
+              <motion.div
+                initial={{ opacity: 0.001, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.48, ease: EASE_OUT_EXPO }}
+                className="lg:col-span-6 flex flex-col justify-center"
+              >
+                {isInstalled && (
+                  <div className="text-[13px] text-[#86EFAC] tracking-[0.01em] mb-3">
+                    Installed App Active
                   </div>
-                  <h2 className="mt-1 text-[24px] sm:text-[30px] font-medium tracking-[-0.025em] text-white leading-[1.15]">
-                    Calander<span className="text-[#B91C1C]">.Q</span> for {activeMeta.label}
-                  </h2>
-                </div>
-              </div>
+                )}
 
-              <p className="text-[15px] text-[#858585] leading-[1.6]">
-                {activeMeta.appSummary}
-              </p>
+                <h1 className="font-display text-[36px] sm:text-[50px] font-semibold tracking-[-0.03em] leading-[1.06] text-white [text-wrap:balance]">
+                  Download Calander<span className="text-[#B91C1C]">.Q</span> for Windows.
+                </h1>
 
-              {/* Primary Real App Package Download / Native Install */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                {isInstalled && isCurrentDevice ? (
-                  <span className="inline-flex items-center gap-2 px-4 h-[40px] rounded-[8px] bg-[#163020]/70 text-[#86EFAC] text-[13.5px] font-medium whitespace-nowrap">
-                    <Check className="w-4 h-4" />
-                    <span>Installed · Local Mode Active</span>
-                  </span>
-                ) : activePackage ? (
-                  <div className="w-full space-y-3">
-                    <div className="flex flex-wrap items-center gap-3">
+                <p className="mt-4 text-[15.5px] sm:text-[16px] text-[#A19F9A] leading-[1.55] max-w-[440px]">
+                  Standalone offline desktop calendar with its own icon and Start Menu shortcut.
+                </p>
+
+                {/* Primary Single Windows Package Download Area */}
+                <div className="mt-8 space-y-3.5">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {isInstalled ? (
                       <button
                         type="button"
-                        disabled={downloadState.active}
-                        onClick={() => void handleChunkedDownload(activePackage)}
-                        className="h-[42px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] disabled:opacity-80 text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        onClick={onOpenCalendar}
+                        className="h-[46px] px-6 rounded-[8px] bg-white hover:bg-[#E7E5E4] text-[#0A0908] text-[14px] font-semibold inline-flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                       >
-                        {downloadState.active ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Download className="w-4 h-4" />
-                        )}
-                        <span>
-                          {downloadState.active
-                            ? `Downloading… ${Math.min(
-                                100,
-                                Math.round(
-                                  (downloadState.loadedBytes /
-                                    Math.max(1, downloadState.totalBytes)) *
-                                    100
-                                )
-                              )}% (${formatSizeMb(downloadState.loadedBytes)} / ${formatSizeMb(
-                                downloadState.totalBytes
-                              )})`
-                            : `Download for ${activeMeta.label} (${activePackage.ext || '.zip'} · ${formatSizeMb(
-                                activePackage.sizeBytes
-                              )})`}
-                        </span>
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>Open Calendar</span>
                       </button>
-
-                      {downloadState.active && (
+                    ) : windowsPackage ? (
+                      <>
                         <button
                           type="button"
-                          onClick={handleCancelDownload}
-                          className="h-[42px] px-3.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[#D4D4D4] hover:text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                          disabled={downloadState.active}
+                          onClick={() => void handleChunkedDownload(windowsPackage)}
+                          className="h-[46px] px-6 rounded-[8px] bg-white hover:bg-[#E7E5E4] disabled:opacity-85 text-[#0A0908] text-[14px] font-semibold inline-flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                         >
-                          <X className="w-3.5 h-3.5" />
-                          <span>Cancel</span>
+                          {downloadState.active ? (
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          ) : downloadState.completed ? (
+                            <Check className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <Download className="w-4 h-4 shrink-0" />
+                          )}
+                          <span className="tabular-nums">
+                            {downloadState.active
+                              ? `Downloading… ${progressPct}% (${formatSizeMb(
+                                  downloadState.loadedBytes
+                                )} / ${formatSizeMb(downloadState.totalBytes)})`
+                              : downloadState.completed
+                              ? `Download Again (${formatSizeMb(windowsPackage.sizeBytes)})`
+                              : `Download .exe (${formatSizeMb(windowsPackage.sizeBytes)})`}
+                          </span>
                         </button>
-                      )}
 
-                      {!downloadState.active && canInstall && isCurrentDevice && (
+                        {downloadState.active && (
+                          <button
+                            type="button"
+                            onClick={handleCancelDownload}
+                            className="h-[46px] px-4 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-[#E5E5E5] hover:text-white text-[13.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <X className="w-4 h-4 shrink-0" />
+                            <span>Cancel</span>
+                          </button>
+                        )}
+                      </>
+                    ) : checkingPackage ? (
+                      <div className="h-[46px] px-5 rounded-[8px] bg-white/[0.07] border border-white/[0.1] text-[#D6D3D1] text-[14px] font-medium inline-flex items-center gap-2.5 whitespace-nowrap">
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>Checking package…</span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => void handleNativeInstall()}
-                          className="h-[42px] px-4 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white text-[13px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                          onClick={() => void fetchWindowsPackage()}
+                          className="h-[46px] px-5 rounded-[8px] bg-white hover:bg-[#E7E5E4] text-[#0A0908] text-[14px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
-                          <span>Or install via browser</span>
+                          <RefreshCw className="w-4 h-4 shrink-0" />
+                          <span>Retry</span>
                         </button>
-                      )}
-                    </div>
-
-                    {downloadState.active && (
-                      <div className="max-w-[380px]">
-                        <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
-                          <div
-                            className="h-full bg-white transition-all duration-200"
-                            style={{
-                              width: `${Math.min(
-                                100,
-                                Math.round(
-                                  (downloadState.loadedBytes /
-                                    Math.max(1, downloadState.totalBytes)) *
-                                    100
-                                )
-                              )}%`,
-                            }}
-                          />
-                        </div>
+                        <button
+                          type="button"
+                          onClick={onOpenCalendar}
+                          className="h-[46px] px-5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-white text-[14px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <span>Open Calendar</span>
+                        </button>
                       </div>
                     )}
-
-                    {downloadState.error && (
-                      <p className="text-[13px] text-red-400">
-                        Download failed ({downloadState.error}). Click Download to retry.
-                      </p>
-                    )}
                   </div>
-                ) : !packagesLoaded && !isMobileSelected ? (
-                  <span className="h-[42px] px-5 rounded-[8px] bg-white/[0.08] text-white/70 text-[13.5px] font-medium inline-flex items-center">
-                    Checking available app package...
-                  </span>
-                ) : canInstall && isCurrentDevice ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleNativeInstall()}
-                    className="h-[42px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Install Calander.Q App</span>
-                  </button>
-                ) : isMobileSelected ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyInstallLink(
-                        directAppUrl,
-                        `Link copied! Open it in ${
-                          selectedPlatform === 'ios' ? 'Safari on iPhone/iPad' : 'Chrome on Android'
-                        } to install.`
-                      )
-                    }
-                    className="h-[42px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    {copiedAppLink ? (
-                      <Check className="w-4 h-4" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                    <span>{copiedAppLink ? 'Link Copied' : 'Copy Link for Phone'}</span>
-                  </button>
-                ) : isEmbeddedFrame ? (
-                  <a
-                    href={directInstallUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-[42px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    <span>Open in browser tab to install</span>
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenCalendar}
-                    className="h-[42px] px-5 rounded-[8px] bg-white hover:bg-[#E4E4E7] text-[#0A0908] text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    <span>Open Calendar &amp; Install from Address Bar</span>
-                  </button>
-                )}
-              </div>
 
-              {selectedPlatform === 'windows' && !activePackage && (
-                <p className="text-[13px] text-[#858585]">
-                  Or install directly from the address bar in Chrome, Edge, or Brave.
-                </p>
-              )}
+                  {/* Download Progress Bar */}
+                  {downloadState.active && (
+                    <div className="max-w-[380px] space-y-1.5">
+                      <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
+                        <div
+                          className="h-full bg-white transition-all duration-200"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                      <p className="text-[12px] text-[#9A9893] font-mono-tabular">
+                        Saving {windowsPackage?.filename}…
+                      </p>
+                    </div>
+                  )}
 
-              {selectedPlatform === 'macos' && (
-                <p className="text-[13px] text-[#858585]">
-                  Safari: File → Add to Dock. Chrome / Brave: click Install in the address bar.
-                </p>
-              )}
+                  {/* Error Message */}
+                  {downloadState.error && (
+                    <p role="alert" className="text-[13px] text-[#F87171]">
+                      Download failed ({downloadState.error}). Try again.
+                    </p>
+                  )}
 
-              {selectedPlatform === 'linux' && !activePackage && (
-                <p className="text-[13px] text-[#858585]">
-                  Open in Chrome, Brave, or Edge and click Install in the address bar.
-                </p>
-              )}
+                  {/* Single Direct Meta Line */}
+                  <p className="pt-0.5 text-[12.5px] text-[#8C8A86] leading-[1.5]">
+                    Windows 10 &amp; 11 (64-bit) · On macOS, Linux, or mobile, use{' '}
+                    <button
+                      type="button"
+                      onClick={onOpenCalendar}
+                      className="text-[#D6D3D1] hover:text-white underline underline-offset-4 cursor-pointer transition-colors"
+                    >
+                      Open Calendar
+                    </button>
+                    .
+                  </p>
+                </div>
+              </motion.div>
 
-              {selectedPlatform === 'ios' && (
-                <p className="text-[13px] text-[#858585] inline-flex items-center gap-2">
-                  <Share className="w-3.5 h-3.5 text-white/70 shrink-0" />
-                  <span>Safari → Share → Add to Home Screen.</span>
-                </p>
-              )}
-
-              {selectedPlatform === 'android' && (
-                <p className="text-[13px] text-[#858585]">
-                  Chrome / Brave → ⋮ Menu → Install app.
-                </p>
-              )}
+              {/* Right Column: Original Showcase Image Preserved */}
+              <motion.div
+                initial={{ opacity: 0.001, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.08, ease: EASE_OUT_EXPO }}
+                className="lg:col-span-6 flex"
+              >
+                <div className="relative w-full overflow-hidden aspect-[4/3] lg:aspect-auto lg:min-h-[420px] rounded-[14px] border border-white/[0.1] bg-[#141312] group">
+                  {imgError ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-8 text-center bg-[#141312]">
+                      <Monitor className="w-8 h-8 text-[#8C8A86]" />
+                      <div className="font-display text-[18px] font-medium text-white">
+                        Calander<span className="text-[#B91C1C]">.Q</span> for Windows
+                      </div>
+                      <p className="text-[13px] text-[#8C8A86] max-w-[280px]">
+                        Standalone 64-bit desktop workspace with offline storage.
+                      </p>
+                    </div>
+                  ) : (
+                    <img
+                      src={FEATURE_DEVICES_IMAGE}
+                      alt="Calander.Q desktop workspace on laptop"
+                      referrerPolicy="no-referrer"
+                      onError={() => setImgError(true)}
+                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                    />
+                  )}
+                </div>
+              </motion.div>
             </div>
+          </section>
 
-            <div className="lg:col-span-6">
-              <div className="relative overflow-hidden aspect-[4/3] rounded-[12px] border border-white/[0.12] bg-[#171615] group shadow-[0_32px_80px_-20px_rgba(0,0,0,0.85)]">
-                <img
-                  src={FEATURE_DEVICES_IMAGE}
-                  alt="Calander.Q standalone desktop laptop and mobile smartphone app"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                />
+          <div className="max-w-[1120px] mx-auto px-5 sm:px-8" aria-hidden="true">
+            <div className="h-px w-full bg-gradient-to-r from-transparent via-white/[0.14] to-transparent" />
+          </div>
+
+          {/* ==================== HUMAN DESKTOP EXPERIENCE SECTION ==================== */}
+          <section>
+            <div className="max-w-[1120px] mx-auto px-5 sm:px-8 py-16 sm:py-24">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+                <div className="lg:col-span-5">
+                  <h2 className="font-display text-[26px] sm:text-[32px] font-semibold tracking-[-0.025em] leading-[1.15] text-white [text-wrap:balance]">
+                    Made to live on your desktop.
+                  </h2>
+                  <p className="mt-4 text-[15px] text-[#9A9893] leading-[1.6] max-w-[360px]">
+                    Your calendar shouldn&apos;t get lost under twenty browser tabs or stall the
+                    moment your connection drops.
+                  </p>
+                  <p className="mt-6 text-[13px] text-[#787672]">
+                    Calander.Q 1.0 · Free for Windows
+                  </p>
+                </div>
+
+                <div className="lg:col-span-7 divide-y divide-white/[0.08] border-t border-white/[0.08] lg:border-t-0">
+                  {DESKTOP_EXPERIENCE_NOTES.map((item, idx) => {
+                    const Icon = item.icon;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex items-start gap-4 ${
+                          idx === 0 ? 'pt-6 lg:pt-1 pb-7' : 'py-7'
+                        } ${idx === DESKTOP_EXPERIENCE_NOTES.length - 1 ? 'pb-0' : ''}`}
+                      >
+                        <Icon className="w-[18px] h-[18px] text-[#9A9893] shrink-0 mt-1" />
+                        <div className="space-y-1.5">
+                          <h3 className="font-display text-[17px] font-medium tracking-[-0.015em] text-white">
+                            {item.title}
+                          </h3>
+                          <p className="text-[14.5px] text-[#9A9893] leading-[1.6] max-w-[500px]">
+                            {item.description}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </motion.div>
-        </section>
+          </section>
+        </main>
 
         {/* ==================== FOOTER ==================== */}
         <LandingFooter
           onOpenCalendar={onOpenCalendar}
-          onOpenLegal={onOpenLegal}
-          onOpenAbout={onOpenAbout}
           onOpenDownloadHub={() =>
             scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
           }

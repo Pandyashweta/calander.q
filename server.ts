@@ -613,11 +613,40 @@ async function startServer() {
           const revData = (await revRes.json().catch(() => ({}))) as any;
           const city = revData.city || revData.locality || revData.principalSubdivision;
           if (city) {
+            const addrParts = [city, revData.principalSubdivision, revData.countryName]
+              .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+              .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
             return {
               name: city,
-              formattedAddress: [city, revData.principalSubdivision, revData.countryName]
-                .filter(Boolean)
-                .join(', '),
+              formattedAddress: addrParts.join(', '),
+              lat,
+              lng,
+            };
+          }
+        }
+      } catch {
+        // try Nominatim fallback
+      }
+      try {
+        const nomRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}&accept-language=en`,
+          {
+            headers: { 'User-Agent': 'Calander.Q/1.0 (weather-location)' },
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        if (nomRes.ok) {
+          const nomData = (await nomRes.json().catch(() => ({}))) as any;
+          const addr = nomData?.address || {};
+          const city =
+            addr.city || addr.town || addr.village || addr.suburb || addr.county || addr.state;
+          if (city) {
+            const addrParts = [city, addr.state, addr.country]
+              .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+              .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
+            return {
+              name: city,
+              formattedAddress: addrParts.join(', '),
               lat,
               lng,
             };
@@ -826,6 +855,181 @@ async function startServer() {
     res.status(404).json({
       error: { status: 'ZERO_RESULTS', message: 'Location not found. Try a city name like London or New York.' },
     });
+  });
+
+  /**
+   * Live location autocomplete endpoint (/api/geocode/suggest?q=...).
+   */
+  app.get('/api/geocode/suggest', rateLimiters.externalProxy, async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!q || q.length > 100) {
+      res.json({ results: [] });
+      return;
+    }
+
+    const results: Array<{
+      name: string;
+      admin1: string;
+      country: string;
+      formattedAddress: string;
+      lat: number;
+      lng: number;
+    }> = [];
+    const seen = new Set<string>();
+
+    const pushUnique = (item: {
+      name: string;
+      admin1: string;
+      country: string;
+      lat: number;
+      lng: number;
+    }) => {
+      const parts = [item.name, item.admin1, item.country]
+        .filter((v) => Boolean(v && v.trim()))
+        .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
+      const formattedAddress = parts.join(', ');
+      const key = `${item.name.toLowerCase()}|${item.admin1.toLowerCase()}|${item.country.toLowerCase()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      results.push({
+        name: item.name,
+        admin1: item.admin1,
+        country: item.country,
+        formattedAddress,
+        lat: item.lat,
+        lng: item.lng,
+      });
+    };
+
+    try {
+      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json`;
+      const gRes = await fetch(geoUrl, { signal: AbortSignal.timeout(4500) });
+      if (gRes.ok) {
+        const gData = (await gRes.json().catch(() => ({}))) as any;
+        if (Array.isArray(gData?.results)) {
+          for (const r of gData.results) {
+            if (typeof r?.name !== 'string' || typeof r?.latitude !== 'number' || typeof r?.longitude !== 'number') {
+              continue;
+            }
+            pushUnique({
+              name: r.name,
+              admin1: typeof r.admin1 === 'string' ? r.admin1 : '',
+              country: typeof r.country === 'string' ? r.country : '',
+              lat: r.latitude,
+              lng: r.longitude,
+            });
+            if (results.length >= 6) break;
+          }
+        }
+      }
+    } catch {
+      // fall through to local dictionary matches
+    }
+
+    if (results.length < 6) {
+      const lower = q.toLowerCase();
+      for (const entry of Object.values(FALLBACK_CITY_DICT)) {
+        if (entry.name.toLowerCase().includes(lower)) {
+          const parts = entry.name.split(',').map((s) => s.trim());
+          pushUnique({
+            name: parts[0] || entry.name,
+            admin1: parts.length >= 3 ? parts[1] : '',
+            country: parts[parts.length - 1] || '',
+            lat: entry.lat,
+            lng: entry.lng,
+          });
+          if (results.length >= 6) break;
+        }
+      }
+    }
+
+    res.json({ results });
+  });
+
+  /**
+   * Automatic IP-based approximate location fallback when browser GPS is blocked (e.g. embedded preview iframe).
+   */
+  app.get('/api/locate', rateLimiters.externalProxy, async (req, res) => {
+    const rawForwarded =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : '') ||
+      req.ip ||
+      '';
+    const cleanIp = rawForwarded.replace(/^::ffff:/, '').trim();
+    const isPrivateIp =
+      !cleanIp ||
+      cleanIp === '::1' ||
+      cleanIp.startsWith('127.') ||
+      cleanIp.startsWith('10.') ||
+      cleanIp.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(cleanIp) ||
+      cleanIp.startsWith('fc') ||
+      cleanIp.startsWith('fd') ||
+      cleanIp.startsWith('fe80');
+
+    const ipQuery = !isPrivateIp && /^[0-9a-fA-F.:]+$/.test(cleanIp) ? encodeURIComponent(cleanIp) : '';
+
+    const providers = [
+      async () => {
+        const url = ipQuery
+          ? `https://ipwho.is/${ipQuery}`
+          : 'https://ipwho.is/';
+        const r = await fetch(url, { signal: AbortSignal.timeout(4500) });
+        if (!r.ok) return null;
+        const d = (await r.json().catch(() => ({}))) as any;
+        if (d?.success === false || typeof d?.latitude !== 'number' || typeof d?.longitude !== 'number') {
+          return null;
+        }
+        const city = typeof d.city === 'string' && d.city.trim() ? d.city.trim() : d.region || '';
+        if (!city) return null;
+        const parts = [city, d.region, d.country]
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
+        return {
+          name: city,
+          formattedAddress: parts.join(', '),
+          lat: d.latitude,
+          lng: d.longitude,
+        };
+      },
+      async () => {
+        const url = ipQuery
+          ? `https://get.geojs.io/v1/ip/geo/${ipQuery}.json`
+          : 'https://get.geojs.io/v1/ip/geo.json';
+        const r = await fetch(url, { signal: AbortSignal.timeout(4500) });
+        if (!r.ok) return null;
+        const d = (await r.json().catch(() => ({}))) as any;
+        const lat = Number(d?.latitude);
+        const lng = Number(d?.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const city = typeof d.city === 'string' && d.city.trim() ? d.city.trim() : d.region || '';
+        if (!city) return null;
+        const parts = [city, d.region, d.country]
+          .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
+        return {
+          name: city,
+          formattedAddress: parts.join(', '),
+          lat,
+          lng,
+        };
+      },
+    ];
+
+    for (const provider of providers) {
+      try {
+        const found = await provider();
+        if (found) {
+          res.json(found);
+          return;
+        }
+      } catch {
+        // try next provider
+      }
+    }
+
+    res.status(404).json({ error: { message: 'Unable to detect approximate location automatically.' } });
   });
 
   interface NormalizedWeatherAlert {
@@ -1087,14 +1291,93 @@ async function startServer() {
 
   // Compiled Desktop Installer Downloads (strict allowlist + path confinement + rate limit)
   const releaseDir = path.resolve(__dirname, 'release');
-  const findFirstAvailablePackage = (candidates: string[]) => {
+  const WINDOWS_INSTALLER_FILENAME = 'calander-q-setup-windows-amd64.exe';
+  const NSIS_MAGIC = Buffer.from([
+    0xef, 0xbe, 0xad, 0xde, 0x4e, 0x75, 0x6c, 0x6c, 0x73, 0x6f, 0x66, 0x74, 0x49, 0x6e, 0x73, 0x74,
+  ]);
+
+  let cachedInstallerMeta: {
+    cacheKey: string;
+    sizeBytes: number;
+    sha256: string;
+    valid: boolean;
+  } | null = null;
+
+  const inspectWindowsInstaller = async (
+    filePath: string
+  ): Promise<{ sizeBytes: number; sha256: string } | null> => {
+    let stat: fs.Stats;
+    try {
+      stat = await fs.promises.stat(filePath);
+    } catch {
+      return null;
+    }
+    if (!stat.isFile() || stat.size < 1024 * 1024) return null;
+
+    const cacheKey = `${stat.size}:${Math.floor(stat.mtimeMs)}`;
+    if (cachedInstallerMeta && cachedInstallerMeta.cacheKey === cacheKey) {
+      return cachedInstallerMeta.valid
+        ? { sizeBytes: cachedInstallerMeta.sizeBytes, sha256: cachedInstallerMeta.sha256 }
+        : null;
+    }
+
+    // Verify PE + NSIS archive total length matches file size on disk so half-written builds are never served
+    let handle: fs.promises.FileHandle | null = null;
+    try {
+      handle = await fs.promises.open(filePath, 'r');
+      const headerLen = Math.min(262144, stat.size);
+      const headerBuf = Buffer.allocUnsafe(headerLen);
+      const { bytesRead } = await handle.read(headerBuf, 0, headerLen, 0);
+      const headerSlice = headerBuf.subarray(0, bytesRead);
+      if (headerSlice.length < 64 || headerSlice[0] !== 0x4d || headerSlice[1] !== 0x5a) {
+        return null;
+      }
+      const magicIdx = headerSlice.indexOf(NSIS_MAGIC);
+      if (magicIdx >= 4 && magicIdx + 24 <= headerSlice.length) {
+        const archiveSize = headerSlice.readUInt32LE(magicIdx + 20);
+        const expectedTotal = magicIdx - 4 + archiveSize;
+        if (expectedTotal !== stat.size) {
+          return null;
+        }
+      }
+    } catch {
+      return null;
+    } finally {
+      if (handle) {
+        await handle.close().catch(() => {});
+      }
+    }
+
+    // Compute SHA-256 for end-to-end client integrity verification
+    const sha256 = await new Promise<string>((resolve, reject) => {
+      const hash = crypto.createHash('sha256');
+      const stream = fs.createReadStream(filePath);
+      stream.on('data', (chunk) => hash.update(chunk));
+      stream.on('end', () => resolve(hash.digest('hex')));
+      stream.on('error', reject);
+    });
+
+    cachedInstallerMeta = {
+      cacheKey,
+      sizeBytes: stat.size,
+      sha256,
+      valid: true,
+    };
+    return { sizeBytes: stat.size, sha256 };
+  };
+
+  const findFirstAvailablePackage = async (candidates: string[]) => {
     for (const filename of candidates) {
       const filePath = resolveConfinedFile(releaseDir, filename);
       if (filePath && fs.existsSync(filePath)) {
+        const meta = await inspectWindowsInstaller(filePath);
+        if (!meta) continue;
         return {
           filename,
           url: `/downloads/${filename}`,
-          sizeBytes: fs.statSync(filePath).size,
+          chunkUrl: '/api/downloads/chunk?target=windows',
+          sizeBytes: meta.sizeBytes,
+          sha256: meta.sha256,
           ext: path.extname(filename).toLowerCase(),
         };
       }
@@ -1102,23 +1385,94 @@ async function startServer() {
     return null;
   };
 
-  app.get('/api/downloads/available', rateLimiters.downloads, (_req, res) => {
+  app.get('/api/downloads/available', rateLimiters.downloads, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
-      windows: findFirstAvailablePackage([
-        'calander-q-setup-windows-amd64.exe',
-        'calander-q-windows-amd64.zip',
-      ]),
-      macos: findFirstAvailablePackage([
-        'calander-q-setup-macos-arm64.dmg',
-        'calander-q-macos-arm64.zip',
-        'calander-q-setup-macos-x64.dmg',
-        'calander-q-macos-x64.zip',
-      ]),
-      linux: findFirstAvailablePackage([
-        'calander-q-linux-x86_64.AppImage',
-        'calander-q-linux-amd64.deb',
-      ]),
+      windows: await findFirstAvailablePackage([WINDOWS_INSTALLER_FILENAME]),
+      macos: null,
+      linux: null,
     });
+  });
+
+  /**
+   * Reliable binary chunk endpoint (no .exe extension in URL path, no Content-Range on 200 OK,
+   * exact pre-read Buffer delivery so proxies never truncate or intercept the stream).
+   */
+  app.get('/api/downloads/chunk', rateLimiters.downloads, async (req, res) => {
+    const target = typeof req.query.target === 'string' ? req.query.target : '';
+    if (target !== 'windows') {
+      res.status(404).json({ error: { message: 'Installer package not found.' } });
+      return;
+    }
+
+    const confinedPath = resolveConfinedFile(releaseDir, WINDOWS_INSTALLER_FILENAME);
+    if (!confinedPath || !fs.existsSync(confinedPath)) {
+      res.status(404).json({ error: { message: 'Windows installer is currently unavailable.' } });
+      return;
+    }
+
+    const meta = await inspectWindowsInstaller(confinedPath);
+    if (!meta) {
+      res.status(503).json({ error: { message: 'Windows installer is finishing build. Retry shortly.' } });
+      return;
+    }
+
+    const totalSize = meta.sizeBytes;
+    const expectedTotal = req.query.expectedTotal ? Number(req.query.expectedTotal) : null;
+    if (expectedTotal !== null && expectedTotal !== totalSize) {
+      res.status(409).json({ error: { message: 'Installer updated. Restarting download.' } });
+      return;
+    }
+
+    const MAX_CHUNK_BYTES = 8 * 1024 * 1024;
+    const start = Number(req.query.start);
+    const end = Math.min(Number(req.query.end), totalSize - 1);
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end < start ||
+      start >= totalSize ||
+      end - start + 1 > MAX_CHUNK_BYTES
+    ) {
+      res.status(416).json({ error: { message: 'Invalid byte range requested.' } });
+      return;
+    }
+
+    const chunkLength = end - start + 1;
+    let handle: fs.promises.FileHandle | null = null;
+    try {
+      handle = await fs.promises.open(confinedPath, 'r');
+      const buffer = Buffer.allocUnsafe(chunkLength);
+      let offset = 0;
+      while (offset < chunkLength) {
+        const { bytesRead } = await handle.read(buffer, offset, chunkLength - offset, start + offset);
+        if (bytesRead <= 0) break;
+        offset += bytesRead;
+      }
+      if (offset !== chunkLength) {
+        res.status(500).json({ error: { message: 'Could not read complete installer chunk.' } });
+        return;
+      }
+      res.status(200);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Length', String(chunkLength));
+      res.setHeader('X-Chunk-Start', String(start));
+      res.setHeader('X-Chunk-End', String(end));
+      res.setHeader('X-Total-Size', String(totalSize));
+      res.setHeader('X-File-Sha256', meta.sha256);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store, no-transform');
+      res.end(buffer);
+    } catch {
+      if (!res.headersSent) {
+        res.status(500).json({ error: { message: 'Failed to stream installer chunk.' } });
+      }
+    } finally {
+      if (handle) {
+        await handle.close().catch(() => {});
+      }
+    }
   });
 
   app.get('/downloads/:filename', rateLimiters.downloads, (req, res) => {
@@ -1139,13 +1493,12 @@ async function startServer() {
     const totalSize = stat.size;
     const ext = path.extname(requested).toLowerCase();
     const contentType = DOWNLOAD_CONTENT_TYPES[ext] || 'application/octet-stream';
-    const MAX_CHUNK_BYTES = 16 * 1024 * 1024; // Stay safely under Cloud Run 32 MiB HTTP response limit
+    const MAX_CHUNK_BYTES = 8 * 1024 * 1024;
 
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('X-Total-Size', String(totalSize));
 
-    // Support explicit ?start=&end= chunked downloads (immune to proxy Range stripping)
     const startParam = req.query.start;
     const endParam = req.query.end;
     if (typeof startParam === 'string' && typeof endParam === 'string') {
@@ -1167,13 +1520,11 @@ async function startServer() {
       res.status(200);
       res.setHeader('Content-Type', 'application/octet-stream');
       res.setHeader('Content-Length', String(chunkLength));
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', 'no-store, no-transform');
       fs.createReadStream(confinedPath, { start, end }).pipe(res);
       return;
     }
 
-    // Standard HTTP Range header support
     const rangeHeader = req.headers.range;
     if (rangeHeader && rangeHeader.startsWith('bytes=')) {
       const parts = rangeHeader.replace(/^bytes=/, '').split('-');

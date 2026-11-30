@@ -170,7 +170,8 @@ export type WorldCalendarGroupId =
   | 'liturgical';
 
 export type WorldCalendarSystemId =
-  // 1. Indian Calendars (17)
+  // 1. Indian Calendars
+  | 'indian-festivals'
   | 'hindu-purnimanta'
   | 'vikram-samvat'
   | 'shaka-samvat'

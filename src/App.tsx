@@ -73,8 +73,6 @@ import { OfflineSyncIndicator } from './components/OfflineSyncIndicator';
 import { useViewport } from './hooks/useViewport';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { AuthModal, AuthModalTab } from './components/AuthModal';
-import { LegalDocId, LegalModal } from './components/LegalModal';
-import { AboutPage } from './components/AboutPage';
 import {
   fetchCurrentAccount,
   fetchSyncedEventsApi,
@@ -90,6 +88,7 @@ import {
   ResolvedLocation,
   WeatherBundle,
   WeatherUnits,
+  detectLocationByIp,
   fetchWeatherForCityQuery,
   fetchWeatherForCoords,
   getDefaultCityQueryForTimezone,
@@ -101,7 +100,7 @@ const STORAGE_LAYERS_KEY = 'calendar_q_layers_v4';
 const STORAGE_PREFS_KEY = 'calendar_q_prefs_v3';
 const STORAGE_THEME_KEY = 'calendar_q_theme_v1';
 
-type AppSurface = 'download' | 'about' | 'legal' | 'settings' | 'calendar';
+type AppSurface = 'download' | 'settings' | 'calendar';
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   day: 'Day',
@@ -115,11 +114,30 @@ function getInitialSurface(): AppSurface {
   if (typeof window === 'undefined') return 'download';
   const params = new URLSearchParams(window.location.search);
   const page = params.get('page');
-  if (page === 'about') return 'about';
   if (page === 'settings') return 'settings';
-  if (page === 'legal') return 'legal';
-  if (params.get('open') === 'calendar') return 'calendar';
+  if (params.get('open') === 'calendar' || isLocalModeAllowed()) return 'calendar';
   return 'download';
+}
+
+const VALID_WORLD_CALENDAR_IDS = new Set<WorldCalendarSystemId>(
+  WORLD_CALENDAR_SYSTEMS.map((s) => s.id)
+);
+
+function normalizeWorldCalendarIds(raw: unknown): WorldCalendarSystemId[] {
+  if (!Array.isArray(raw)) return DEFAULT_ENABLED_WORLD_CALENDARS;
+  const out: WorldCalendarSystemId[] = [];
+  const seen = new Set<WorldCalendarSystemId>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const mapped = (
+      item === 'gujarati-calendar' ? 'gujarati-vikram' : item
+    ) as WorldCalendarSystemId;
+    if (VALID_WORLD_CALENDAR_IDS.has(mapped) && !seen.has(mapped)) {
+      seen.add(mapped);
+      out.push(mapped);
+    }
+  }
+  return out;
 }
 
 export default function App() {
@@ -161,9 +179,7 @@ export default function App() {
     if (themeMeta) {
       themeMeta.content =
         darkMode ||
-        appSurface === 'about' ||
-        appSurface === 'download' ||
-        appSurface === 'legal'
+        appSurface === 'download'
           ? '#0A0908'
           : '#FFFFFF';
     }
@@ -222,9 +238,8 @@ export default function App() {
 
   // Sync URL cleanly when moving between surfaces (Download is the root home page)
   const navigateSurface = useCallback(
-    (next: AppSurface, legalDoc?: LegalDocId, nextSettingsTab?: SettingsTab) => {
+    (next: AppSurface, nextSettingsTab?: SettingsTab) => {
       setAppSurface(next);
-      if (legalDoc) setLegalInitialDoc(legalDoc);
       if (nextSettingsTab) setSettingsTab(nextSettingsTab);
       if (typeof window === 'undefined') return;
       try {
@@ -236,13 +251,9 @@ export default function App() {
         url.searchParams.delete('doc');
         url.searchParams.delete('tab');
         url.searchParams.delete('system');
-        if (next === 'about') url.searchParams.set('page', 'about');
-        else if (next === 'settings') {
+        if (next === 'settings') {
           url.searchParams.set('page', 'settings');
           if (nextSettingsTab) url.searchParams.set('tab', nextSettingsTab);
-        } else if (next === 'legal') {
-          url.searchParams.set('page', 'legal');
-          if (legalDoc) url.searchParams.set('doc', legalDoc);
         } else if (next === 'calendar') {
           url.searchParams.set('open', 'calendar');
         }
@@ -261,16 +272,12 @@ export default function App() {
       const nextSurface = getInitialSurface();
       setAppSurface(nextSurface);
       const params = new URLSearchParams(window.location.search);
-      const docParam = params.get('doc') as LegalDocId | null;
-      if (docParam) setLegalInitialDoc(docParam);
       const tabParam = params.get('tab') as SettingsTab | null;
       const validTabs: SettingsTab[] = [
         'festivals',
         'world',
         'display',
         'notifications',
-        'sync',
-        'shortcuts',
         'google',
         'apps',
       ];
@@ -329,8 +336,15 @@ export default function App() {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) {
             const initialById = new Map(INITIAL_LAYERS.map((l) => [l.id, l]));
+            const removedLayerIds = new Set([
+              'memorials',
+              'workspace',
+              'national-holidays',
+              'indian-festivals',
+              'gujarati-calendar',
+            ]);
             const normalized = parsed
-              .filter((l: CalendarLayer) => l.id !== 'memorials' && l.id !== 'workspace')
+              .filter((l: CalendarLayer) => !removedLayerIds.has(l.id))
               .map((l: CalendarLayer) => {
                 const base = initialById.get(l.id);
                 return base ? { ...base, visible: Boolean(l.visible) } : l;
@@ -411,8 +425,8 @@ export default function App() {
   const [enabledWorldCalendars, setEnabledWorldCalendars] = useState<
     WorldCalendarSystemId[]
   >(() => {
-    const arr = readAppLocalPref<WorldCalendarSystemId[] | null>('enabledWorldCalendars', null);
-    return Array.isArray(arr) ? arr : DEFAULT_ENABLED_WORLD_CALENDARS;
+    const arr = readAppLocalPref<unknown>('enabledWorldCalendars', null);
+    return normalizeWorldCalendarIds(arr);
   });
 
   const [headerSubCalendar, setHeaderSubCalendar] = useState<
@@ -466,8 +480,6 @@ export default function App() {
       'world',
       'display',
       'notifications',
-      'sync',
-      'shortcuts',
       'google',
       'apps',
     ];
@@ -478,15 +490,10 @@ export default function App() {
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialTab, setAuthInitialTab] = useState<AuthModalTab>('signin');
-  const [legalInitialDoc, setLegalInitialDoc] = useState<LegalDocId>(() => {
-    if (typeof window === 'undefined') return 'privacy';
-    const d = new URLSearchParams(window.location.search).get('doc') as LegalDocId | null;
-    return d || 'privacy';
-  });
 
   useEffect(() => {
     document.title = 'Calander.Q';
-  }, [appSurface, legalInitialDoc, settingsTab]);
+  }, [appSurface, settingsTab]);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredUser());
 
   useEffect(() => {
@@ -505,7 +512,9 @@ export default function App() {
               setPrimaryCalendar(prefs.primaryCalendar as WorldCalendarSystemId);
             }
             if (Array.isArray(prefs.enabledWorldCalendars)) {
-              setEnabledWorldCalendars(prefs.enabledWorldCalendars as WorldCalendarSystemId[]);
+              setEnabledWorldCalendars(
+                normalizeWorldCalendarIds(prefs.enabledWorldCalendars)
+              );
             }
           });
         }
@@ -548,18 +557,6 @@ export default function App() {
     [applyCleanSignedInWorkspace]
   );
 
-  const handleImportEvents = useCallback(
-    (imported: CalendarEvent[]) => {
-      setLocalEvents((prev) => [...prev, ...imported]);
-      // Ensure personal layer is visible when user explicitly imports events
-      setLayers((prev) =>
-        prev.map((l) => (l.id === 'personal' ? { ...l, visible: true } : l))
-      );
-      showToast(`Imported ${imported.length} events`);
-    },
-    [showToast]
-  );
-
   const handleSelectLanguage = useCallback(
     (code: string) => {
       setSelectedLanguage(code);
@@ -579,7 +576,7 @@ export default function App() {
 
   const openSettings = useCallback(
     (tab: SettingsTab = 'festivals') => {
-      navigateSurface('settings', undefined, tab);
+      navigateSurface('settings', tab);
     },
     [navigateSurface]
   );
@@ -728,6 +725,7 @@ export default function App() {
               forceRefresh
             );
         setWeatherData(bundle);
+        setWeatherError(null);
       } catch (err: unknown) {
         const msg =
           err instanceof Error ? err.message : 'Unable to load weather forecast.';
@@ -748,6 +746,7 @@ export default function App() {
     (city: string) => {
       const cleaned = city.trim();
       if (!cleaned) return;
+      setWeatherError(null);
       setGeoLocation(null);
       setCustomWeatherCity(cleaned);
       showToast(`Weather location updated to ${cleaned}`);
@@ -755,13 +754,44 @@ export default function App() {
     [showToast]
   );
 
+  const handleSelectResolvedLocation = useCallback(
+    (loc: ResolvedLocation) => {
+      const displayLabel = loc.formattedAddress || loc.name;
+      setWeatherError(null);
+      setGeoLocation(loc);
+      setCustomWeatherCity(displayLabel);
+      showToast(`Weather location updated to ${displayLabel}`);
+    },
+    [showToast]
+  );
+
   const handleUseWeatherGeolocation = useCallback(() => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setWeatherError('Geolocation is not supported in this browser.');
-      return;
-    }
     setWeatherLoading(true);
     setWeatherError(null);
+
+    const fallbackToIpLocation = async () => {
+      try {
+        const ipLoc = await detectLocationByIp();
+        if (ipLoc) {
+          const displayLabel = ipLoc.formattedAddress || ipLoc.name;
+          setWeatherError(null);
+          setGeoLocation(ipLoc);
+          setCustomWeatherCity(displayLabel);
+          showToast(`Weather synced to ${displayLabel}`);
+          return;
+        }
+      } catch {
+        // fall through to gentle message
+      }
+      setWeatherLoading(false);
+      setWeatherError('Could not detect your location automatically. Search and pick a city below.');
+    };
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      void fallbackToIpLocation();
+      return;
+    }
+
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
@@ -769,24 +799,19 @@ export default function App() {
             pos.coords.latitude,
             pos.coords.longitude
           );
+          const displayLabel = resolved.formattedAddress || resolved.name;
+          setWeatherError(null);
           setGeoLocation(resolved);
-          showToast(`Weather synced to ${resolved.name}`);
-        } catch (err: unknown) {
-          setWeatherError(
-            err instanceof Error ? err.message : 'Could not resolve your location.'
-          );
-          setWeatherLoading(false);
+          setCustomWeatherCity(displayLabel);
+          showToast(`Weather synced to ${displayLabel}`);
+        } catch {
+          void fallbackToIpLocation();
         }
       },
-      (geoErr) => {
-        setWeatherLoading(false);
-        setWeatherError(
-          geoErr.code === geoErr.PERMISSION_DENIED
-            ? 'Location permission was declined. Enter a city name instead.'
-            : 'Unable to determine current location.'
-        );
+      () => {
+        void fallbackToIpLocation();
       },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
     );
   }, [showToast]);
 
@@ -980,8 +1005,10 @@ export default function App() {
     [anchorDate, visibleLayerIds, holidayRegion, enabledWorldCalendars]
   );
 
-  const showGujaratiCalendar = visibleLayerIds.has('gujarati-calendar');
-  const anyCulturalVisible = layers.some((l) => l.type === 'cultural' && l.visible);
+  const showGujaratiCalendar = enabledWorldCalendars.includes('gujarati-vikram');
+  const anyCulturalVisible =
+    enabledWorldCalendars.includes('indian-festivals') ||
+    enabledWorldCalendars.includes('gujarati-vikram');
 
   const headerInfo = useMemo(() => {
     const firstDay = effectiveViewMode === 'month' ? anchorDate : visibleDays[0];
@@ -1093,17 +1120,13 @@ export default function App() {
   }, []);
 
   const handleToggleAllCultural = useCallback(() => {
-    setLayers((prev) => {
-      const isHolidayOrIndian = (l: CalendarLayer) =>
-        l.id === 'national-holidays' || l.id === 'indian-festivals';
-      const anyOn = prev.some((l) => isHolidayOrIndian(l) && l.visible);
-      const nextVal = !anyOn;
-      showToast(
-        nextVal ? 'Showing Holidays & Indian Festivals' : 'Hidden Holidays & Festivals'
-      );
-      return prev.map((l) =>
-        isHolidayOrIndian(l) ? { ...l, visible: nextVal } : l
-      );
+    setEnabledWorldCalendars((prev) => {
+      const hasIndian = prev.includes('indian-festivals');
+      const next: WorldCalendarSystemId[] = hasIndian
+        ? prev.filter((id) => id !== 'indian-festivals')
+        : [...prev, 'indian-festivals'];
+      showToast(hasIndian ? 'Hidden Indian Festivals' : 'Showing Indian Festivals');
+      return next;
     });
   }, [showToast]);
 
@@ -1136,6 +1159,25 @@ export default function App() {
       showToast(`Created calendar "${name}"`);
     },
     [showToast]
+  );
+
+  const handleDeleteCustomCalendar = useCallback(
+    (layerId: string) => {
+      const target = layers.find((l) => l.id === layerId && l.type === 'custom');
+      if (!target) return;
+      setLayers((prev) => prev.filter((l) => l.id !== layerId));
+      setLocalEvents((prev) => prev.filter((e) => e.calendarId !== layerId));
+      setActiveCalendarId((prev) => (prev === layerId ? 'personal' : prev));
+      setSelection((prev) => {
+        if (prev.kind === 'event') {
+          const ev = localEvents.find((e) => e.id === prev.eventId);
+          if (ev && ev.calendarId === layerId) return { kind: 'none' };
+        }
+        return prev;
+      });
+      showToast(`Deleted calendar "${target.name}"`);
+    },
+    [layers, localEvents, showToast]
   );
 
   // Local event creation — auto-enables the target layer so the created event is immediately visible
@@ -1376,9 +1418,19 @@ export default function App() {
   const handleJumpToFestival = useCallback((festival: FestivalItem) => {
     const d = parseDateKey(festival.date);
     setAnchorDate(d);
-    setLayers((prev) =>
-      prev.map((l) => (l.id === festival.layerId ? { ...l, visible: true } : l))
-    );
+    if (festival.layerId === 'indian-festivals') {
+      setEnabledWorldCalendars((prev) =>
+        prev.includes('indian-festivals') ? prev : [...prev, 'indian-festivals']
+      );
+    } else if (festival.layerId === 'gujarati-calendar') {
+      setEnabledWorldCalendars((prev) =>
+        prev.includes('gujarati-vikram') ? prev : [...prev, 'gujarati-vikram']
+      );
+    } else {
+      setLayers((prev) =>
+        prev.map((l) => (l.id === festival.layerId ? { ...l, visible: true } : l))
+      );
+    }
     setSelection({
       kind: 'festival',
       festival,
@@ -1419,18 +1471,6 @@ export default function App() {
         return;
       }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
-        e.preventDefault();
-        openSettings('sync');
-        return;
-      }
-
-      if (e.key === '?' && !isInput) {
-        e.preventDefault();
-        openSettings('shortcuts');
-        return;
-      }
-
       if (
         isInput ||
         activeModal ||
@@ -1452,7 +1492,7 @@ export default function App() {
         handleToggleAllCultural();
       } else if (key === 'g') {
         e.preventDefault();
-        handleToggleLayer('gujarati-calendar');
+        handleToggleWorldCalendar('gujarati-vikram');
       } else if (key === 's') {
         e.preventDefault();
         setShareMode((v) => !v);
@@ -1505,7 +1545,7 @@ export default function App() {
     navigateSurface,
     openSettings,
     handleToggleAllCultural,
-    handleToggleLayer,
+    handleToggleWorldCalendar,
     handleCreateEventNow,
     handlePrev,
     handleNext,
@@ -1529,55 +1569,12 @@ export default function App() {
     [currentUser]
   );
 
-  // ========= SURFACE 2: DEDICATED ABOUT PAGE =========
-  if (appSurface === 'about') {
-    return (
-      <>
-        <AboutPage
-          onBack={() => navigateSurface('download')}
-          onOpenCalendar={() => navigateSurface('calendar')}
-          onOpenDownloadHub={() => navigateSurface('download')}
-          onOpenLegal={(doc) => navigateSurface('legal', doc)}
-          onOpenAbout={() => navigateSurface('about')}
-        />
-        {toastMsg && (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-[#1A1A1A] text-white text-[12px] font-medium shadow-lg pointer-events-none">
-            {toastMsg}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  // ========= SURFACE 3: DEDICATED LEGAL & COMPLIANCE PAGE =========
-  if (appSurface === 'legal') {
-    return (
-      <>
-        <LegalModal
-          initialDoc={legalInitialDoc}
-          onBack={() => navigateSurface('download')}
-          onOpenCalendar={() => navigateSurface('calendar')}
-          onOpenAbout={() => navigateSurface('about')}
-          onOpenDownloadHub={() => navigateSurface('download')}
-          onSelectDoc={(doc) => navigateSurface('legal', doc)}
-        />
-        {toastMsg && (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-[#1A1A1A] text-white text-[12px] font-medium shadow-lg pointer-events-none">
-            {toastMsg}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  // ========= SURFACE 1: HOME / DOWNLOAD PAGE =========
-  if (appSurface === 'download') {
+  // ========= SURFACE 1: HOME / DOWNLOAD PAGE (Browser only) =========
+  if (appSurface === 'download' && !pwaIsInstalled) {
     return (
       <>
         <AppDownloadHub
           onOpenCalendar={() => navigateSurface('calendar')}
-          onOpenLegal={(doc) => navigateSurface('legal', doc)}
-          onOpenAbout={() => navigateSurface('about')}
           showToast={showToast}
         />
 
@@ -1597,7 +1594,7 @@ export default function App() {
         <SettingsModal
           open={true}
           initialTab={settingsTab}
-          onSelectTab={(tab) => navigateSurface('settings', undefined, tab)}
+          onSelectTab={(tab) => navigateSurface('settings', tab)}
           darkMode={darkMode}
           onToggleDarkMode={() => {
             setDarkMode((prev) => {
@@ -1608,9 +1605,7 @@ export default function App() {
           }}
           anchorDate={anchorDate}
           layers={layers}
-          events={allEvents}
           gujaratiScript={gujaratiScript}
-          holidayRegion={holidayRegion}
           primaryCalendar={primaryCalendar}
           enabledWorldCalendars={enabledWorldCalendars}
           headerSubCalendar={headerSubCalendar}
@@ -1621,16 +1616,16 @@ export default function App() {
           googleUser={googleUser}
           googleSyncing={googleSyncing}
           googleError={googleError}
+          weatherData={weatherData}
+          weatherLoading={weatherLoading}
+          weatherError={weatherError}
           weatherLocationQuery={weatherLocationQuery}
           weatherUnits={weatherUnits}
+          isInstalledApp={pwaIsInstalled}
           onClose={() => navigateSurface('calendar')}
           onToggleLayer={handleToggleLayer}
-          onToggleAllCultural={handleToggleAllCultural}
+          onDeleteCustomCalendar={handleDeleteCustomCalendar}
           onToggleGujaratiScript={() => setGujaratiScript((v) => !v)}
-          onSetHolidayRegion={(reg) => {
-            setHolidayRegion(reg);
-            showToast(`Local holidays set to ${reg}`);
-          }}
           onSetPrimaryCalendar={(id) => {
             setPrimaryCalendar(id);
             const meta = WORLD_CALENDAR_SYSTEMS.find((s) => s.id === id);
@@ -1654,6 +1649,7 @@ export default function App() {
           onSetPrimaryTz={setPrimaryTz}
           onSetSecondaryTz={setSecondaryTz}
           onSetWeatherLocationQuery={handleSetWeatherCity}
+          onSelectWeatherLocation={handleSelectResolvedLocation}
           onSetWeatherUnits={setWeatherUnits}
           onUseWeatherGeolocation={handleUseWeatherGeolocation}
           onGoogleSignIn={() => {
@@ -1661,8 +1657,7 @@ export default function App() {
           }}
           onGoogleSync={() => void syncGoogleCalendarData()}
           onGoogleLogout={handleGoogleLogout}
-          onImportEvents={handleImportEvents}
-          onOpenDownloadHub={() => navigateSurface('download')}
+          onOpenDownloadHub={!pwaIsInstalled ? () => navigateSurface('download') : undefined}
           notificationsEnabled={notificationsEnabled}
           notificationLeadMinutes={notificationLeadMinutes}
           onToggleNotifications={async () => {
@@ -1776,36 +1771,40 @@ export default function App() {
             layers={layers}
             activeCalendarId={activeCalendarId}
             gujaratiScript={gujaratiScript}
-            holidayRegion={holidayRegion}
             enabledWorldCount={enabledWorldCalendars.length}
             enabledWorldCalendars={enabledWorldCalendars}
             onToggleWorldCalendar={handleToggleWorldCalendar}
             onAddCustomCalendar={handleAddCustomCalendar}
+            onDeleteCustomCalendar={handleDeleteCustomCalendar}
             googleUser={googleUser}
             googleSyncing={googleSyncing}
             isDrawer={viewport.isDrawerMode}
+            isInstalledApp={pwaIsInstalled}
             onSelectDate={(d) => {
               setAnchorDate(d);
               if (viewport.isDrawerMode) setLeftOpen(false);
             }}
             onToggleLayer={handleToggleLayer}
             onSetActiveCalendar={setActiveCalendarId}
-            onToggleAllCultural={handleToggleAllCultural}
             onToggleGujaratiScript={() => setGujaratiScript((v) => !v)}
             onCollapseSidebar={() => setLeftOpen(false)}
             onGoogleSignIn={() => {
-            void handleGoogleSignIn().catch(() => {});
-          }}
+              void handleGoogleSignIn().catch(() => {});
+            }}
             onGoogleSync={() => void syncGoogleCalendarData()}
             onGoogleLogout={handleGoogleLogout}
             onOpenSettings={(tab) => {
               if (viewport.isDrawerMode) setLeftOpen(false);
               openSettings(tab);
             }}
-            onOpenDownloadHub={() => {
-              if (viewport.isDrawerMode) setLeftOpen(false);
-              navigateSurface('download');
-            }}
+            onOpenDownloadHub={
+              !pwaIsInstalled
+                ? () => {
+                    if (viewport.isDrawerMode) setLeftOpen(false);
+                    navigateSurface('download');
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -1826,15 +1825,17 @@ export default function App() {
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => navigateSurface('download')}
-                title="Back to Calander.Q Home"
-                aria-label="Back to Home"
-                className="p-1.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
-              >
-                <Home className="w-3.5 h-3.5" />
-              </button>
+              {!pwaIsInstalled && (
+                <button
+                  type="button"
+                  onClick={() => navigateSurface('download')}
+                  title="Back to Calander.Q Home"
+                  aria-label="Back to Home"
+                  className="p-1.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -2129,6 +2130,7 @@ export default function App() {
             weatherLocationQuery={weatherLocationQuery}
             onChangeWeatherUnits={setWeatherUnits}
             onSearchWeatherCity={handleSetWeatherCity}
+            onSelectWeatherLocation={handleSelectResolvedLocation}
             onUseWeatherGeolocation={handleUseWeatherGeolocation}
             onRefreshWeather={() => void loadWeather(true)}
             onJumpToDate={(d) => {

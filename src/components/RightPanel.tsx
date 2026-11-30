@@ -18,7 +18,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  Search,
   Settings,
   Square,
   Sun,
@@ -70,12 +69,14 @@ import {
   stopLiveTimer,
 } from '../services/timeTrackingService';
 import {
+  ResolvedLocation,
   WeatherBundle,
   WeatherUnits,
   formatTempRounded,
   getHighestAlertSeverity,
 } from '../services/weatherService';
 import { SevereWeatherAlertsList, WeatherConditionIcon } from './WeatherWidget';
+import { LocationAutocompleteInput } from './LocationAutocompleteInput';
 import { SettingsTab } from './SettingsModal';
 
 export type RightPanelTab = 'agenda' | 'weather-time' | 'converter' | 'timer';
@@ -124,6 +125,7 @@ interface RightPanelProps {
   weatherLocationQuery: string;
   onChangeWeatherUnits: (u: WeatherUnits) => void;
   onSearchWeatherCity: (q: string) => void;
+  onSelectWeatherLocation?: (loc: ResolvedLocation) => void;
   onUseWeatherGeolocation: () => void;
   onRefreshWeather: () => void;
   onJumpToDate: (d: Date) => void;
@@ -171,6 +173,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   weatherLocationQuery,
   onChangeWeatherUnits,
   onSearchWeatherCity,
+  onSelectWeatherLocation,
   onUseWeatherGeolocation,
   onRefreshWeather,
   onJumpToDate,
@@ -350,13 +353,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
   const todayForecast =
     weather?.daily.find((d) => d.dateKey === todayKey) || weather?.daily[0];
-
-  const handleWeatherCitySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!weatherCityDraft.trim()) return;
-    onSearchWeatherCity(weatherCityDraft.trim());
-    setWeatherCityDraft('');
-  };
 
   return (
     <aside
@@ -920,27 +916,45 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                     const layer = layerMap.get(ev.calendarId);
                     const theme = COLOR_THEMES[ev.color || layer?.color || 'blue'];
                     return (
-                      <button
+                      <div
                         key={ev.id}
-                        type="button"
-                        onClick={() => onSelectEvent(ev)}
-                        className="w-full p-2.5 rounded-lg bg-white dark:bg-[#16161B] border border-[#ECECEC] dark:border-[#26262E] hover:border-[#D4D4D4] dark:hover:border-[#3A3A44] text-left flex items-start gap-2.5 transition-colors cursor-pointer"
+                        className="group w-full p-2.5 rounded-lg bg-white dark:bg-[#16161B] border border-[#ECECEC] dark:border-[#26262E] hover:border-[#D4D4D4] dark:hover:border-[#3A3A44] flex items-start gap-2 transition-colors"
                       >
-                        <span
-                          className="w-2 h-2 rounded-full mt-1.5 shrink-0"
-                          style={{ backgroundColor: layer?.customHex || theme.dot }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[12.5px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5] truncate">
-                            {ev.title}
+                        <button
+                          type="button"
+                          onClick={() => onSelectEvent(ev)}
+                          className="flex-1 min-w-0 text-left flex items-start gap-2.5 cursor-pointer"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full mt-1.5 shrink-0"
+                            style={{ backgroundColor: layer?.customHex || theme.dot }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[12.5px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5] truncate">
+                              {ev.title}
+                            </div>
+                            <div className="text-[11px] text-[#7A7A7A] dark:text-[#A1A1AA] tabular-nums">
+                              {ev.allDay
+                                ? 'All day'
+                                : `${formatMinutesToTime(ev.startMinutes)} – ${formatMinutesToTime(ev.endMinutes)}`}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-[#7A7A7A] dark:text-[#A1A1AA] tabular-nums">
-                            {ev.allDay
-                              ? 'All day'
-                              : `${formatMinutesToTime(ev.startMinutes)} – ${formatMinutesToTime(ev.endMinutes)}`}
-                          </div>
-                        </div>
-                      </button>
+                        </button>
+                        {onDeleteEvent && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteEvent(ev);
+                            }}
+                            title={`Delete "${ev.title}"`}
+                            aria-label={`Delete ${ev.title}`}
+                            className="p-1 rounded text-[#A3A3A3] dark:text-[#71717A] hover:text-[#DC2626] dark:hover:text-red-400 hover:bg-[#FEE2E2]/70 dark:hover:bg-red-950/50 opacity-60 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -1125,12 +1139,24 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           <div className="space-y-4">
             {/* Live Local Weather Card */}
             <div className="rounded-xl bg-white dark:bg-[#16161B] border border-[#E6E6E6] dark:border-[#26262E] p-3.5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 text-[#737373] dark:text-[#A1A1AA] shrink-0" />
-                  <span className="text-[12.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] truncate">
-                    {weather?.location.name || weatherLocationQuery.split(',')[0]}
-                  </span>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-1.5 min-w-0">
+                  <MapPin className="w-3.5 h-3.5 text-[#737373] dark:text-[#A1A1AA] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div
+                      title={weather?.location.formattedAddress || weatherLocationQuery}
+                      className="text-[12.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] truncate leading-tight"
+                    >
+                      {weather?.location.name || weatherLocationQuery.split(',')[0]}
+                    </div>
+                    {weather?.location.formattedAddress &&
+                      weather.location.formattedAddress.toLowerCase() !==
+                        weather.location.name.toLowerCase() && (
+                        <div className="text-[10.5px] text-[#7A7A7A] dark:text-[#A1A1AA] truncate leading-tight mt-0.5">
+                          {weather.location.formattedAddress}
+                        </div>
+                      )}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -1250,9 +1276,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         <Wind className="w-2.5 h-2.5" />
                         <span>Wind</span>
                       </div>
-                      <div className="text-[11.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums truncate px-0.5">
+                      <div className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums truncate px-0.5">
                         {weather.current.windSpeed !== null
-                          ? `${Math.round(weather.current.windSpeed)}`
+                          ? `${Math.round(weather.current.windSpeed)} ${weather.current.windUnitLabel}`
                           : '--'}
                       </div>
                     </div>
@@ -1311,39 +1337,37 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 </>
               )}
 
-              {/* Switch City / GPS */}
-              <div className="pt-2 border-t border-[#F2F2F2] dark:border-[#242429] space-y-1.5">
-                <form onSubmit={handleWeatherCitySubmit} className="flex items-center gap-1.5">
-                  <div className="relative flex-1 min-w-0">
-                    <Search className="w-3 h-3 text-[#9A9A9A] dark:text-[#71717A] absolute left-2 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={weatherCityDraft}
-                      onChange={(e) => setWeatherCityDraft(e.target.value)}
-                      placeholder="Change city..."
-                      className="w-full h-[28px] pl-6 pr-2 rounded border border-[#E2E2E2] dark:border-[#2E2E36] bg-white dark:bg-[#111114] text-[11.5px] text-[#1A1A1A] dark:text-[#F4F4F5] placeholder:text-[#A3A3A3] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#3B9AE1]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!weatherCityDraft.trim() || weatherLoading}
-                    className="h-[28px] px-2.5 rounded bg-[#1A1A1A] dark:bg-[#F4F4F5] text-white dark:text-[#09090B] text-[11px] font-medium disabled:opacity-40 cursor-pointer"
-                  >
-                    Set
-                  </button>
-                </form>
+              {/* Switch City / Current Location */}
+              <div className="pt-2 border-t border-[#F2F2F2] dark:border-[#242429] space-y-2">
+                <LocationAutocompleteInput
+                  value={weatherCityDraft}
+                  onChange={setWeatherCityDraft}
+                  onSelectLocation={(loc) => {
+                    if (onSelectWeatherLocation) {
+                      onSelectWeatherLocation(loc);
+                    } else {
+                      onSearchWeatherCity(loc.formattedAddress || loc.name);
+                    }
+                  }}
+                  onSubmitText={(q) => onSearchWeatherCity(q)}
+                  placeholder="Search city or location..."
+                  buttonLabel="Set"
+                  disabled={weatherLoading}
+                  size="sm"
+                  clearOnSelect
+                />
                 <button
                   type="button"
                   onClick={() => {
                     setGeoBusy(true);
                     onUseWeatherGeolocation();
-                    window.setTimeout(() => setGeoBusy(false), 1200);
+                    window.setTimeout(() => setGeoBusy(false), 1800);
                   }}
                   disabled={geoBusy || weatherLoading}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#185D8F] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#185D8F] dark:text-[#60A5FA] hover:underline cursor-pointer disabled:opacity-50"
                 >
                   <LocateFixed className="w-3 h-3" />
-                  <span>{geoBusy ? 'Locating...' : 'Use my GPS location'}</span>
+                  <span>{geoBusy || weatherLoading ? 'Locating...' : 'Use my current location'}</span>
                 </button>
               </div>
             </div>

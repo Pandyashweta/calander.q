@@ -15,7 +15,6 @@ import {
   MapPin,
   Moon,
   RefreshCw,
-  Search,
   Sun,
   Umbrella,
   Wind,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-react';
 import { sanitizeExternalUrl } from '../utils/security';
 import {
+  ResolvedLocation,
   WeatherAlert,
   WeatherAlertSeverity,
   WeatherBundle,
@@ -33,6 +33,7 @@ import {
   getWeatherIconUrl,
 } from '../services/weatherService';
 import { DAY_NAMES_SHORT, MONTH_NAMES, formatDateKey, parseDateKey } from '../utils/dateUtils';
+import { LocationAutocompleteInput } from './LocationAutocompleteInput';
 
 interface WeatherWidgetProps {
   weather: WeatherBundle | null;
@@ -43,6 +44,7 @@ interface WeatherWidgetProps {
   today: Date;
   onChangeUnits: (units: WeatherUnits) => void;
   onSearchCity: (cityQuery: string) => void;
+  onSelectLocation?: (loc: ResolvedLocation) => void;
   onUseGeolocation: () => void;
   onRefresh: () => void;
   onJumpToDate: (date: Date) => void;
@@ -290,6 +292,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   today,
   onChangeUnits,
   onSearchCity,
+  onSelectLocation,
   onUseGeolocation,
   onRefresh,
   onJumpToDate,
@@ -317,14 +320,6 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
       window.removeEventListener('keydown', onKey);
     };
   }, [open]);
-
-  const handleCitySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = cityInput.trim();
-    if (!trimmed) return;
-    onSearchCity(trimmed);
-    setCityInput('');
-  };
 
   const handleLocateClick = () => {
     setGeoBusy(true);
@@ -746,27 +741,25 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               </>
             )}
 
-            {/* Change Location Search + Explicit Browser Geolocation */}
+            {/* Change Location Search + Current Location */}
             <div className="pt-2.5 border-t border-[#EFEFEF] dark:border-[#24242C] space-y-2">
-              <form onSubmit={handleCitySubmit} className="flex items-center gap-1.5">
-                <div className="relative flex-1 min-w-0">
-                  <Search className="w-3.5 h-3.5 text-[#9A9A9A] dark:text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={cityInput}
-                    onChange={(e) => setCityInput(e.target.value)}
-                    placeholder="Switch city (e.g. Mumbai, London)..."
-                    className="w-full h-[30px] pl-7 pr-2 rounded-md border border-[#E2E2E2] dark:border-[#2E2E36] bg-white dark:bg-[#111114] text-[12px] text-[#1A1A1A] dark:text-[#F4F4F5] placeholder:text-[#A3A3A3] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#3B9AE1]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={!cityInput.trim() || loading}
-                  className="h-[30px] px-2.5 rounded-md bg-[#1A1A1A] dark:bg-[#F4F4F5] hover:bg-[#333333] dark:hover:bg-white disabled:opacity-40 text-white dark:text-[#09090B] text-[11.5px] font-medium cursor-pointer shrink-0 transition-colors"
-                >
-                  Set
-                </button>
-              </form>
+              <LocationAutocompleteInput
+                value={cityInput}
+                onChange={setCityInput}
+                onSelectLocation={(loc) => {
+                  if (onSelectLocation) {
+                    onSelectLocation(loc);
+                  } else {
+                    onSearchCity(loc.formattedAddress || loc.name);
+                  }
+                }}
+                onSubmitText={(q) => onSearchCity(q)}
+                placeholder="Search city (e.g. Vadodara, Mumbai, London)..."
+                buttonLabel="Set"
+                disabled={loading}
+                size="sm"
+                clearOnSelect
+              />
 
               <div className="flex items-center justify-between gap-2">
                 <button
