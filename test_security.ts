@@ -30,11 +30,9 @@ async function runSecurityTests() {
   console.log('[1] Testing Security Headers & Public Routes...');
   const routesToCheck = [
     '/',
-    '/tools',
-    '/tools/date-calculator',
-    '/tools/date-converter',
-    '/tools/moon-phase',
-    '/tools/holiday-finder',
+    '/?page=about',
+    '/?page=legal',
+    '/?open=calendar',
   ];
 
   for (const route of routesToCheck) {

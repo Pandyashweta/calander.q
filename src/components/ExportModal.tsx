@@ -135,7 +135,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const processFileContent = (file: File) => {
     const check = validateIcsUploadFile(file);
-    if (!check.ok) {
+    if (check.ok === false) {
       if (showToast) showToast(check.message);
       return;
     }

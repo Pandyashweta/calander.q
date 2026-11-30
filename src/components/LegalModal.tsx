@@ -109,7 +109,7 @@ export const LegalModal: React.FC<LegalPageProps> = ({
                 className="inline-flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to overview</span>
+                <span>Back to Home</span>
               </button>
               <button
                 type="button"
@@ -165,7 +165,7 @@ export const LegalModal: React.FC<LegalPageProps> = ({
             className="md:hidden mb-6 inline-flex items-center gap-1.5 text-[13.5px] text-[#858585] hover:text-white cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to overview</span>
+            <span>Back to Home</span>
           </button>
 
           <motion.div

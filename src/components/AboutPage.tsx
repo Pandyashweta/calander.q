@@ -4,6 +4,7 @@ import { ArrowLeft, CloudSun, Globe, HardDrive, Layers, Sparkles } from 'lucide-
 import { WORLD_CALENDAR_SYSTEMS } from '../data/worldCalendars';
 import { LegalDocId } from './LegalModal';
 import { LandingFooter } from './LandingFooter';
+import landingBackdropAlpine from '../assets/images/landing_backdrop_alpine_1795942822452.jpg';
 
 interface AboutPageProps {
   onBack: () => void;
@@ -14,7 +15,7 @@ interface AboutPageProps {
 }
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
-const LANDSCAPE_BACKDROP = '/src/assets/images/landing_backdrop_alpine_1795942822452.jpg';
+const LANDSCAPE_BACKDROP = landingBackdropAlpine;
 
 const PRINCIPLES = [
   {
@@ -98,7 +99,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 className="inline-flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to overview</span>
+                <span>Back to Home</span>
               </button>
               <button
                 type="button"
@@ -134,7 +135,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             className="md:hidden mb-6 inline-flex items-center gap-1.5 text-[13.5px] text-[#858585] hover:text-white cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to overview</span>
+            <span>Back to Home</span>
           </button>
 
           <motion.div

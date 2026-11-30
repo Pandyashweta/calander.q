@@ -304,9 +304,13 @@ export async function oauthApi(
 export async function fetchCurrentAccount(): Promise<UserAccount | null> {
   if (!isLocalModeAllowed()) {
     try {
-      const res = await apiJson<{ user: UserAccount }>('/api/auth/me');
-      setStoredSession(res.user, getStoredToken());
-      return res.user;
+      const res = await apiJson<{ user: UserAccount | null }>('/api/auth/me');
+      if (res.user) {
+        setStoredSession(res.user, getStoredToken());
+        return res.user;
+      }
+      setStoredSession(null, null);
+      return null;
     } catch {
       setStoredSession(null, null);
       return null;

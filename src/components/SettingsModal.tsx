@@ -449,7 +449,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const check = validateIcsUploadFile(file);
-    if (!check.ok) {
+    if (check.ok === false) {
       setImportStatus({ type: 'error', message: check.message });
       e.target.value = '';
       return;

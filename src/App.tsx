@@ -36,6 +36,7 @@ import {
   fetchGoogleCalendars,
   fetchGoogleEventsRange,
   getAccessToken,
+  getFirebaseIdToken,
   googleSignIn,
   initAuth,
   logoutGoogle,
@@ -68,15 +69,12 @@ import {
 } from './components/SettingsModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { AppDownloadHub } from './components/AppDownloadHub';
-import { LandingPage } from './components/LandingPage';
 import { OfflineSyncIndicator } from './components/OfflineSyncIndicator';
 import { useViewport } from './hooks/useViewport';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { AuthModal, AuthModalTab } from './components/AuthModal';
 import { LegalDocId, LegalModal } from './components/LegalModal';
 import { AboutPage } from './components/AboutPage';
-import { ToolsRouter } from './pages/tools/ToolsRouter';
-import { ToolSlug, getToolSlugFromPathname } from './services/tools/toolsRegistry';
 import {
   fetchCurrentAccount,
   fetchSyncedEventsApi,
@@ -103,7 +101,7 @@ const STORAGE_LAYERS_KEY = 'calendar_q_layers_v4';
 const STORAGE_PREFS_KEY = 'calendar_q_prefs_v3';
 const STORAGE_THEME_KEY = 'calendar_q_theme_v1';
 
-type AppSurface = 'landing' | 'about' | 'download' | 'legal' | 'settings' | 'calendar' | 'tools';
+type AppSurface = 'download' | 'about' | 'legal' | 'settings' | 'calendar';
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   day: 'Day',
@@ -114,26 +112,18 @@ const VIEW_LABELS: Record<ViewMode, string> = {
 };
 
 function getInitialSurface(): AppSurface {
-  if (typeof window === 'undefined') return 'landing';
-  if (getToolSlugFromPathname(window.location.pathname) !== null) {
-    return 'tools';
-  }
+  if (typeof window === 'undefined') return 'download';
   const params = new URLSearchParams(window.location.search);
   const page = params.get('page');
   if (page === 'about') return 'about';
   if (page === 'settings') return 'settings';
   if (page === 'legal') return 'legal';
-  if (page === 'download' || params.get('install') === '1') return 'download';
   if (params.get('open') === 'calendar') return 'calendar';
-  return 'landing';
+  return 'download';
 }
 
 export default function App() {
   const [appSurface, setAppSurface] = useState<AppSurface>(getInitialSurface);
-  const [activeToolSlug, setActiveToolSlug] = useState<ToolSlug | 'directory'>(() => {
-    if (typeof window === 'undefined') return 'directory';
-    return getToolSlugFromPathname(window.location.pathname) || 'directory';
-  });
   const isOnline = useOnlineStatus();
 
   // Global dark mode preference persisted in localStorage
@@ -171,8 +161,6 @@ export default function App() {
     if (themeMeta) {
       themeMeta.content =
         darkMode ||
-        appSurface === 'landing' ||
-        appSurface === 'tools' ||
         appSurface === 'about' ||
         appSurface === 'download' ||
         appSurface === 'legal'
@@ -232,7 +220,7 @@ export default function App() {
   const [mobileViewOverride, setMobileViewOverride] = useState<ViewMode | null>(null);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
 
-  // Sync URL cleanly when moving between surfaces (resetting /tools path when leaving public tools)
+  // Sync URL cleanly when moving between surfaces (Download is the root home page)
   const navigateSurface = useCallback(
     (next: AppSurface, legalDoc?: LegalDocId, nextSettingsTab?: SettingsTab) => {
       setAppSurface(next);
@@ -241,10 +229,7 @@ export default function App() {
       if (typeof window === 'undefined') return;
       try {
         const url = new URL(window.location.href);
-        const wasOnTools = url.pathname.startsWith('/tools');
-        if (next !== 'tools') {
-          url.pathname = '/';
-        }
+        url.pathname = '/';
         url.searchParams.delete('open');
         url.searchParams.delete('page');
         url.searchParams.delete('install');
@@ -252,19 +237,16 @@ export default function App() {
         url.searchParams.delete('tab');
         url.searchParams.delete('system');
         if (next === 'about') url.searchParams.set('page', 'about');
-        else if (next === 'download') url.searchParams.set('page', 'download');
         else if (next === 'settings') {
           url.searchParams.set('page', 'settings');
           if (nextSettingsTab) url.searchParams.set('tab', nextSettingsTab);
         } else if (next === 'legal') {
           url.searchParams.set('page', 'legal');
           if (legalDoc) url.searchParams.set('doc', legalDoc);
-        } else if (next === 'calendar') url.searchParams.set('open', 'calendar');
-        if (wasOnTools) {
-          window.history.pushState({}, '', url.toString());
-        } else {
-          window.history.replaceState({}, '', url.toString());
+        } else if (next === 'calendar') {
+          url.searchParams.set('open', 'calendar');
         }
+        window.history.pushState({}, '', url.toString());
       } catch {
         // ignore sandboxed history restrictions
       }
@@ -272,31 +254,28 @@ export default function App() {
     []
   );
 
-  // Navigate to public website /tools or /tools/<slug> routes with clean browser history
-  const navigateToTools = useCallback((route: string = '/tools') => {
-    const cleanRoute = route.startsWith('/tools') ? route : '/tools';
-    const [pathOnly] = cleanRoute.split('?');
-    const resolvedSlug = getToolSlugFromPathname(pathOnly) || 'directory';
-    setActiveToolSlug(resolvedSlug);
-    setAppSurface('tools');
-    if (typeof window === 'undefined') return;
-    try {
-      window.history.pushState({}, '', cleanRoute);
-    } catch {
-      // ignore sandboxed history restrictions
-    }
-  }, []);
-
-  // Keep browser Back/Forward synced across /, /tools, and /tools/<slug>
+  // Keep browser Back/Forward synced across app surfaces
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
-      const toolMatch = getToolSlugFromPathname(window.location.pathname);
-      if (toolMatch !== null) {
-        setActiveToolSlug(toolMatch);
-        setAppSurface('tools');
-      } else {
-        setAppSurface(getInitialSurface());
+      const nextSurface = getInitialSurface();
+      setAppSurface(nextSurface);
+      const params = new URLSearchParams(window.location.search);
+      const docParam = params.get('doc') as LegalDocId | null;
+      if (docParam) setLegalInitialDoc(docParam);
+      const tabParam = params.get('tab') as SettingsTab | null;
+      const validTabs: SettingsTab[] = [
+        'festivals',
+        'world',
+        'display',
+        'notifications',
+        'sync',
+        'shortcuts',
+        'google',
+        'apps',
+      ];
+      if (tabParam && validTabs.includes(tabParam)) {
+        setSettingsTab(tabParam);
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -482,7 +461,16 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(() => {
     if (typeof window === 'undefined') return 'festivals';
     const t = new URLSearchParams(window.location.search).get('tab') as SettingsTab | null;
-    const valid: SettingsTab[] = ['festivals', 'world', 'display', 'sync', 'shortcuts', 'google', 'apps'];
+    const valid: SettingsTab[] = [
+      'festivals',
+      'world',
+      'display',
+      'notifications',
+      'sync',
+      'shortcuts',
+      'google',
+      'apps',
+    ];
     return t && valid.includes(t) ? t : 'festivals';
   });
   const { canInstall: pwaCanInstall, isInstalled: pwaIsInstalled } = usePWAInstall();
@@ -497,9 +485,7 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (appSurface !== 'tools') {
-      document.title = 'Calander.Q';
-    }
+    document.title = 'Calander.Q';
   }, [appSurface, legalInitialDoc, settingsTab]);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getStoredUser());
 
@@ -754,8 +740,9 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (appSurface !== 'calendar' && appSurface !== 'settings') return;
     void loadWeather(false);
-  }, [loadWeather]);
+  }, [appSurface, loadWeather]);
 
   const handleSetWeatherCity = useCallback(
     (city: string) => {
@@ -867,12 +854,16 @@ export default function App() {
       (user, token) => {
         setGoogleUser(user);
         if (user.email) {
-          void oauthApi(
-            user.email,
-            user.displayName || user.email.split('@')[0],
-            'google',
-            user.photoURL || undefined
-          )
+          void getFirebaseIdToken()
+            .then((idToken) =>
+              oauthApi(
+                user.email!,
+                user.displayName || user.email!.split('@')[0],
+                'google',
+                user.photoURL || undefined,
+                idToken || undefined
+              )
+            )
             .then((localAuth) => setCurrentUser(localAuth.user))
             .catch(() => {});
         }
@@ -906,13 +897,14 @@ export default function App() {
       const res = await googleSignIn();
       if (res) {
         setGoogleUser(res.user);
-        // Save local profile record on this device so the account UI reflects the real Google profile
+        // Save local profile record on this device or create verified web session
         if (res.user.email) {
           const localAuth = await oauthApi(
             res.user.email,
             res.user.displayName || res.user.email.split('@')[0],
             'google',
-            res.user.photoURL || undefined
+            res.user.photoURL || undefined,
+            res.idToken
           );
           setCurrentUser(localAuth.user);
         }
@@ -1542,7 +1534,7 @@ export default function App() {
     return (
       <>
         <AboutPage
-          onBack={() => navigateSurface('landing')}
+          onBack={() => navigateSurface('download')}
           onOpenCalendar={() => navigateSurface('calendar')}
           onOpenDownloadHub={() => navigateSurface('download')}
           onOpenLegal={(doc) => navigateSurface('legal', doc)}
@@ -1563,7 +1555,7 @@ export default function App() {
       <>
         <LegalModal
           initialDoc={legalInitialDoc}
-          onBack={() => navigateSurface('landing')}
+          onBack={() => navigateSurface('download')}
           onOpenCalendar={() => navigateSurface('calendar')}
           onOpenAbout={() => navigateSurface('about')}
           onOpenDownloadHub={() => navigateSurface('download')}
@@ -1578,16 +1570,14 @@ export default function App() {
     );
   }
 
-  // ========= SURFACE 4: DEDICATED DOWNLOAD PAGE =========
+  // ========= SURFACE 1: HOME / DOWNLOAD PAGE =========
   if (appSurface === 'download') {
     return (
       <>
         <AppDownloadHub
-          onBack={() => navigateSurface('landing')}
           onOpenCalendar={() => navigateSurface('calendar')}
           onOpenLegal={(doc) => navigateSurface('legal', doc)}
           onOpenAbout={() => navigateSurface('about')}
-          onOpenTools={navigateToTools}
           showToast={showToast}
         />
 
@@ -1742,59 +1732,6 @@ export default function App() {
     );
   }
 
-  // ========= SURFACE 6A: PUBLIC CALENDAR TOOLS & UTILITIES (/tools & /tools/*) =========
-  if (appSurface === 'tools') {
-    return (
-      <ToolsRouter
-        activeSlug={activeToolSlug}
-        onNavigateTool={navigateToTools}
-        onNavigateHome={() => navigateSurface('landing')}
-        onOpenCalendar={() => navigateSurface('calendar')}
-        onOpenAbout={() => navigateSurface('about')}
-        onOpenDownloadHub={() => navigateSurface('download')}
-        onOpenLegal={(doc) => navigateSurface('legal', doc)}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
-      />
-    );
-  }
-
-  // ========= SURFACE 6: LANDING PAGE =========
-  if (appSurface === 'landing') {
-    return (
-      <>
-        <LandingPage
-          today={today}
-          holidayRegion={holidayRegion}
-          currentUser={currentUser}
-          onOpenCalendar={() => navigateSurface('calendar')}
-          onOpenAuth={(tab) => handleOpenAuth(tab)}
-          onOpenDownloadHub={() => navigateSurface('download')}
-          onOpenAbout={() => navigateSurface('about')}
-          onOpenLegal={(doc) => navigateSurface('legal', doc)}
-          onOpenTools={navigateToTools}
-          showToast={showToast}
-        />
-
-        <AuthModal
-          open={authModalOpen}
-          initialTab={authInitialTab}
-          currentUser={currentUser}
-          onClose={() => setAuthModalOpen(false)}
-          onUserChange={handleUserAuthChange}
-          onGoogleSignIn={handleGoogleSignIn}
-          googleSyncing={googleSyncing}
-          showToast={showToast}
-        />
-
-        {toastMsg && (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-[#1A1A1A] text-white text-[12px] font-medium shadow-lg pointer-events-none">
-            {toastMsg}
-          </div>
-        )}
-      </>
-    );
-  }
 
   // ========= SURFACE 3: MAIN CALENDAR WORKSPACE =========
   return (
@@ -1891,9 +1828,9 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => navigateSurface('landing')}
-                title="Back to Calander.Q overview"
-                aria-label="Back to overview"
+                onClick={() => navigateSurface('download')}
+                title="Back to Calander.Q Home"
+                aria-label="Back to Home"
                 className="p-1.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
               >
                 <Home className="w-3.5 h-3.5" />

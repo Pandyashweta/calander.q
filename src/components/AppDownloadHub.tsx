@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
 import {
-  ArrowLeft,
   Check,
   Copy,
   Download,
@@ -19,13 +18,12 @@ import {
 } from '../utils/deviceUtils';
 import { LegalDocId } from './LegalModal';
 import { LandingFooter } from './LandingFooter';
+import featureDevicesImage from '../assets/images/calander_q_devices_showcase_1795951759652.jpg';
 
 interface AppDownloadHubProps {
-  onBack: () => void;
   onOpenCalendar: () => void;
   onOpenLegal: (doc: LegalDocId) => void;
   onOpenAbout: () => void;
-  onOpenTools?: (route?: string) => void;
   showToast?: (msg: string) => void;
 }
 
@@ -43,7 +41,7 @@ interface AvailablePackages {
 }
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
-const FEATURE_DEVICES_IMAGE = '/src/assets/images/calander_q_devices_showcase_1795951759652.jpg';
+const FEATURE_DEVICES_IMAGE = featureDevicesImage;
 
 const PLATFORMS: Array<{
   id: DevicePlatform;
@@ -94,11 +92,9 @@ function formatSizeMb(bytes: number): string {
 }
 
 export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
-  onBack,
   onOpenCalendar,
   onOpenLegal,
   onOpenAbout,
-  onOpenTools,
   showToast,
 }) => {
   const detected = useMemo(() => detectDeviceInfo(), []);
@@ -163,7 +159,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
   }, []);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const directInstallUrl = `${origin}/?page=download`;
+  const directInstallUrl = `${origin}/`;
   const directAppUrl = `${origin}/?open=calendar`;
   const activeMeta = PLATFORMS.find((p) => p.id === selectedPlatform) || PLATFORMS[0];
   const isMobileSelected = activeMeta.category === 'mobile';
@@ -327,7 +323,7 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
           <div className="max-w-[1080px] mx-auto h-full px-5 sm:px-6 flex items-center justify-between gap-6">
             <button
               type="button"
-              onClick={onBack}
+              onClick={() => scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
               className="inline-flex items-center gap-2.5 text-[15px] font-medium tracking-[-0.02em] text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <img
@@ -341,25 +337,14 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
             </button>
 
             <nav className="hidden md:flex items-center gap-7 text-[14px] font-normal text-[#858585]">
+              <span className="text-white whitespace-nowrap">Download</span>
               <button
                 type="button"
-                onClick={onBack}
+                onClick={onOpenAbout}
                 className="hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                Overview
+                About
               </button>
-              <a
-                href="/tools"
-                onClick={(e) => {
-                  if (!onOpenTools || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                  e.preventDefault();
-                  onOpenTools('/tools');
-                }}
-                className="hover:text-white transition-colors whitespace-nowrap"
-              >
-                Tools
-              </a>
-              <span className="text-white whitespace-nowrap">Download</span>
             </nav>
 
             <motion.button
@@ -381,14 +366,6 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
 
         {/* ==================== PAGE HEADER & PLATFORM SWITCHER ==================== */}
         <section className="max-w-[1080px] mx-auto px-5 sm:px-6 pt-12 sm:pt-16 pb-10">
-          <button
-            type="button"
-            onClick={onBack}
-            className="md:hidden mb-6 inline-flex items-center gap-1.5 text-[13.5px] text-[#858585] hover:text-white cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to overview</span>
-          </button>
 
           <motion.div
             initial={{ opacity: 0.001, y: 16 }}
@@ -677,7 +654,9 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
           onOpenCalendar={onOpenCalendar}
           onOpenLegal={onOpenLegal}
           onOpenAbout={onOpenAbout}
-          onOpenTools={onOpenTools}
+          onOpenDownloadHub={() =>
+            scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+          }
         />
       </div>
     </MotionConfig>

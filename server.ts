@@ -282,10 +282,10 @@ async function startServer() {
   app.get('/api/auth/me', (req, res) => {
     const user = getSessionUser(req);
     if (!user) {
-      res.status(401).json({ error: { message: 'Unauthenticated.' } });
+      res.json({ authenticated: false, user: null });
       return;
     }
-    res.json({ user });
+    res.json({ authenticated: true, user });
   });
 
   app.post('/api/auth/logout', (req, res) => {
@@ -458,7 +458,7 @@ async function startServer() {
       return;
     }
     const validation = validateSyncedEventsPayload(req.body?.events);
-    if (!validation.ok) {
+    if (validation.ok === false) {
       res.status(400).json({ error: { message: validation.message } });
       return;
     }
@@ -483,7 +483,7 @@ async function startServer() {
       return;
     }
     const validation = validateSyncedPreferencesPayload(req.body?.preferences);
-    if (!validation.ok) {
+    if (validation.ok === false) {
       res.status(400).json({ error: { message: validation.message } });
       return;
     }
