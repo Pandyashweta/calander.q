@@ -4,7 +4,7 @@
 
 | Route / Surface | Purpose | Auth Required |
 | --- | --- | --- |
-| `/` | Web-only Overview & About landing page (opens straight into Calendar) | No |
+| `/` | Single-screen web landing page (opens straight into Calendar) | No |
 | `/?open=calendar` | Main interactive calendar workspace (Day, 3-day, 5-day, Week, Month views) | No |
 | `/?page=settings` | Application settings (holidays, 18 world calendars, display, notifications) | No |
 | `/sitemap.xml` | XML sitemap for search engines | No |
