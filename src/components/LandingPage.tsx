@@ -62,7 +62,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenCalendar }) => {
                   Gujarati Panchang, Agenda &amp; Focus Timer—with zero account required.
                 </p>
 
-                <div className="mt-8 space-y-3.5">
+                <div className="mt-8">
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
@@ -73,10 +73,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenCalendar }) => {
                       <ArrowRight className="w-4 h-4 shrink-0" />
                     </button>
                   </div>
-
-                  <p className="pt-0.5 text-[12.5px] text-[#8C8A86] leading-[1.5]">
-                    Instant web workspace · Dark &amp; light themes · .ics import &amp; export.
-                  </p>
                 </div>
               </motion.div>
 
