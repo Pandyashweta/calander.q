@@ -308,54 +308,50 @@ export default function App() {
   );
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
-  // Clean v4 layer initialization: zero calendars pre-selected beforehand
+  // Clean v4 layer initialization: restore saved layers in browser & app
   const [layers, setLayers] = useState<CalendarLayer[]>(() => {
-    if (isLocalModeAllowed()) {
-      try {
-        const saved = localStorage.getItem(STORAGE_LAYERS_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            const initialById = new Map(INITIAL_LAYERS.map((l) => [l.id, l]));
-            const removedLayerIds = new Set([
-              'memorials',
-              'workspace',
-              'national-holidays',
-              'indian-festivals',
-              'gujarati-calendar',
-            ]);
-            const normalized = parsed
-              .filter((l: CalendarLayer) => !removedLayerIds.has(l.id))
-              .map((l: CalendarLayer) => {
-                const base = initialById.get(l.id);
-                return base ? { ...base, visible: Boolean(l.visible) } : l;
-              });
-            const savedIds = new Set(normalized.map((l: CalendarLayer) => l.id));
-            const missingInitial = INITIAL_LAYERS.filter((l) => !savedIds.has(l.id));
-            return [...normalized, ...missingInitial];
-          }
+    try {
+      const saved = localStorage.getItem(STORAGE_LAYERS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const initialById = new Map(INITIAL_LAYERS.map((l) => [l.id, l]));
+          const removedLayerIds = new Set([
+            'memorials',
+            'workspace',
+            'national-holidays',
+            'indian-festivals',
+            'gujarati-calendar',
+          ]);
+          const normalized = parsed
+            .filter((l: CalendarLayer) => !removedLayerIds.has(l.id))
+            .map((l: CalendarLayer) => {
+              const base = initialById.get(l.id);
+              return base ? { ...base, visible: Boolean(l.visible) } : l;
+            });
+          const savedIds = new Set(normalized.map((l: CalendarLayer) => l.id));
+          const missingInitial = INITIAL_LAYERS.filter((l) => !savedIds.has(l.id));
+          return [...normalized, ...missingInitial];
         }
-      } catch {
-        // ignore
       }
+    } catch {
+      // ignore
     }
     return INITIAL_LAYERS;
   });
 
-  // Personal events: stored locally ONLY inside the downloaded app; synced via account on web
+  // Personal events: always persist locally in browser storage
   const [localEvents, setLocalEvents] = useState<CalendarEvent[]>(() => {
-    if (isLocalModeAllowed()) {
-      try {
-        const saved =
-          localStorage.getItem(STORAGE_EVENTS_KEY) ||
-          localStorage.getItem('calendar_q_events_v2');
-        if (saved) {
-          const parsed = JSON.parse(saved) as CalendarEvent[];
-          if (Array.isArray(parsed)) return parsed;
-        }
-      } catch {
-        // ignore
+    try {
+      const saved =
+        localStorage.getItem(STORAGE_EVENTS_KEY) ||
+        localStorage.getItem('calendar_q_events_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved) as CalendarEvent[];
+        if (Array.isArray(parsed)) return parsed;
       }
+    } catch {
+      // ignore
     }
     return buildInitialEvents();
   });
@@ -371,7 +367,6 @@ export default function App() {
 
   // Location-aware Holiday Region (auto-detected from browser timezone & locale)
   const readAppLocalPref = <T,>(key: string, fallback: T): T => {
-    if (!isLocalModeAllowed()) return fallback;
     try {
       const saved = localStorage.getItem(STORAGE_PREFS_KEY);
       if (saved) {
@@ -567,29 +562,26 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [notificationsEnabled, notificationLeadMinutes, allEvents]);
 
-  // Persist events, layers, and preferences locally ONLY inside the downloaded app;
-  // on the main website, sync exclusively to the signed-in server account.
+  // Persist events, layers, and preferences locally so they survive refreshes and tab closes
   useEffect(() => {
-    if (pwaIsInstalled) {
-      try {
-        localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(localEvents));
-      } catch {
-        // ignore
-      }
-    } else if (currentUser) {
+    try {
+      localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(localEvents));
+    } catch {
+      // ignore
+    }
+    if (!pwaIsInstalled && currentUser) {
       void saveSyncedEventsApi(localEvents);
     }
   }, [localEvents, pwaIsInstalled, currentUser]);
 
   useEffect(() => {
-    if (!pwaIsInstalled) return;
     try {
       const nonGoogle = layers.filter((l) => l.type !== 'google');
       localStorage.setItem(STORAGE_LAYERS_KEY, JSON.stringify(nonGoogle));
     } catch {
       // ignore
     }
-  }, [layers, pwaIsInstalled]);
+  }, [layers]);
 
   useEffect(() => {
     const prefsPayload = {
@@ -603,13 +595,12 @@ export default function App() {
       secondaryTzId: secondaryTz.id,
     };
 
-    if (pwaIsInstalled) {
-      try {
-        localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefsPayload));
-      } catch {
-        // ignore
-      }
-    } else if (currentUser) {
+    try {
+      localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefsPayload));
+    } catch {
+      // ignore
+    }
+    if (!pwaIsInstalled && currentUser) {
       void saveSyncedPreferencesApi(prefsPayload);
     }
   }, [
