@@ -15,44 +15,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenCalendar }) => {
   return (
     <MotionConfig reducedMotion="user">
       <div className="h-dvh overflow-hidden flex flex-col justify-between website-dark bg-[#0A0908] text-[#F5F5F4] selection:bg-white selection:text-[#0A0908]">
-        {/* ==================== TOP NAVIGATION ==================== */}
-        <header className="shrink-0 z-40 h-[58px] bg-[#0A0908]/92 backdrop-blur-md border-b border-white/[0.06]">
-          <div className="max-w-[1120px] mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-4">
-            <div className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.02em] text-white whitespace-nowrap shrink-0 select-none">
-              <img
-                src="/android-chrome-192x192.png"
-                alt=""
-                className="w-5 h-5 object-contain shrink-0"
-              />
-              <span className="font-display">
-                Calander<span className="text-[#B91C1C]">.Q</span>
-              </span>
-            </div>
-
-            <motion.button
-              type="button"
-              onClick={onOpenCalendar}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-              className="inline-flex items-center justify-center h-[36px] px-4 rounded-[8px] bg-white/[0.08] hover:bg-white text-white hover:text-[#0A0908] text-[13.5px] font-medium cursor-pointer whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-            >
-              Open Calendar
-            </motion.button>
-          </div>
-        </header>
-
         {/* ==================== SINGLE HOME PAGE HERO ==================== */}
         <main className="relative flex-1 min-h-0 flex items-center overflow-hidden">
           <div className="w-full max-w-[1120px] mx-auto px-5 sm:px-8 py-4 sm:py-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
-              {/* Left Column: Copy & Open Calendar CTA */}
+              {/* Left Column: Brand Logo, Headline & Open Calendar CTA */}
               <motion.div
                 initial={{ opacity: 0.001, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
                 className="lg:col-span-6 flex flex-col justify-center"
               >
+                <div className="inline-flex items-center gap-2.5 text-[16px] font-semibold tracking-[-0.02em] text-white whitespace-nowrap shrink-0 select-none mb-5">
+                  <img
+                    src="/android-chrome-192x192.png"
+                    alt=""
+                    className="w-6 h-6 object-contain shrink-0"
+                  />
+                  <span className="font-display">
+                    Calander<span className="text-[#B91C1C]">.Q</span>
+                  </span>
+                </div>
+
                 <h1 className="font-display text-[36px] sm:text-[50px] font-semibold tracking-[-0.03em] leading-[1.06] text-white [text-wrap:balance]">
                   Your universal calendar, right in the browser.
                 </h1>
