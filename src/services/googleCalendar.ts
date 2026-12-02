@@ -45,9 +45,13 @@ export function toUserProfile(user: User): GoogleUserProfile {
   };
 }
 
+/**
+ * Subscribes to Firebase Auth state changes and completes any pending OAuth redirect sign-in.
+ */
 export const initAuth = (
   onAuthSuccess?: (user: GoogleUserProfile, token: string) => void,
-  onAuthFailure?: () => void
+  onAuthFailure?: () => void,
+  onAuthError?: (message: string) => void
 ) => {
   // Handle completed redirect sign-in (used in mobile/PWA/popup-blocked deployments)
   void getRedirectResult(auth)
@@ -61,8 +65,16 @@ export const initAuth = (
         onAuthSuccess?.(toUserProfile(result.user), accessToken);
       }
     })
-    .catch(() => {
-      // Ignore if no redirect result is pending
+    .catch((err: any) => {
+      const code = err?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        onAuthError?.(
+          `Domain "${host}" is not authorized in Firebase Auth. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (err?.message) {
+        onAuthError?.(err.message);
+      }
     });
 
   return onAuthStateChanged(auth, (user: User | null) => {

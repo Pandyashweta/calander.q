@@ -342,11 +342,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-y-[2px]">
+        <div className="grid grid-cols-7 gap-y-[3px]">
           {miniDays.map((day, idx) => {
             const key = formatDateKey(day);
             const isCurrentMonth = day.getMonth() === miniMonthOffset.month;
             const isToday = isSameDay(day, today);
+            const isSelected = isSameDay(day, anchorDate);
             const inRange = visibleKeySet.has(key);
 
             const col = idx % 7;
@@ -354,11 +355,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               col > 0 && visibleKeySet.has(formatDateKey(miniDays[idx - 1]));
             const nextInRange =
               col < 6 && visibleKeySet.has(formatDateKey(miniDays[idx + 1]));
+            const isMultiDayRange = inRange && (prevInRange || nextInRange);
 
             let rangeBgClass = '';
-            if (inRange) {
-              if (!prevInRange && !nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-[6px]';
-              else if (!prevInRange && nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-l-[6px]';
+            if (isMultiDayRange) {
+              if (!prevInRange && nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-l-[6px]';
               else if (prevInRange && !nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-r-[6px]';
               else rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C]';
             }
@@ -366,7 +367,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             return (
               <div
                 key={key}
-                className={`flex items-center justify-center h-[26px] ${rangeBgClass}`}
+                className={`flex items-center justify-center h-[24px] ${rangeBgClass}`}
               >
                 <button
                   type="button"
@@ -374,6 +375,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   className={`w-[24px] h-[24px] flex items-center justify-center text-[11.5px] tabular-nums rounded-[6px] transition-colors cursor-pointer ${
                     isToday
                       ? 'bg-[#DC2626] text-white font-semibold shadow-xs'
+                      : isSelected || (inRange && !isMultiDayRange)
+                      ? 'bg-[#E2E2E6] dark:bg-[#2E2E38] text-[#111111] dark:text-white font-semibold'
                       : isCurrentMonth
                       ? 'text-[#1F1F1F] dark:text-[#E4E4E7] hover:bg-[#E2E2E2] dark:hover:bg-[#272730] font-medium'
                       : 'text-[#BDBDBD] dark:text-[#52525B] hover:bg-[#EFEFEF] dark:hover:bg-[#1C1C22]'

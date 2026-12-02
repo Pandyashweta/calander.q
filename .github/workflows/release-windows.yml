@@ -8,6 +8,8 @@ on:
         required: true
         default: "v1.0.0"
   push:
+    branches:
+      - dev
     tags:
       - "v*"
 
@@ -38,7 +40,7 @@ jobs:
       - name: Publish installer to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'v1.0.0' }}
         run: |
           $exe = "release/calander-q-setup-windows-amd64.exe"
           if (-not (Test-Path $exe)) {

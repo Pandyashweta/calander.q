@@ -25,7 +25,6 @@ import {
   WorldCalendarGroupId,
   WorldCalendarSystemId,
 } from '../types/calendar';
-import { ResolvedLocation, WeatherBundle, WeatherUnits } from '../services/weatherService';
 import {
   MASTER_REFERENCE_LINKS,
   WORLD_CALENDAR_GROUPS,
@@ -33,7 +32,6 @@ import {
   convertToWorldCalendar,
 } from '../data/worldCalendars';
 import { COLOR_THEMES, MONTH_NAMES, TIMEZONE_OPTIONS } from '../utils/dateUtils';
-import { LocationAutocompleteInput } from './LocationAutocompleteInput';
 
 export type SettingsTab =
   | 'festivals'
@@ -95,11 +93,6 @@ interface SettingsModalProps {
   googleUser: GoogleUserProfile | null;
   googleSyncing: boolean;
   googleError: string | null;
-  weatherLocationQuery: string;
-  weatherUnits: WeatherUnits;
-  weatherData?: WeatherBundle | null;
-  weatherLoading?: boolean;
-  weatherError?: string | null;
   onClose: () => void;
   onToggleLayer: (layerId: string) => void;
   onDeleteCustomCalendar?: (layerId: string) => void;
@@ -110,10 +103,6 @@ interface SettingsModalProps {
   onSetHeaderSubCalendar: (id: WorldCalendarSystemId | 'none') => void;
   onSetPrimaryTz: (tz: TimezoneOption) => void;
   onSetSecondaryTz: (tz: TimezoneOption) => void;
-  onSetWeatherLocationQuery: (city: string) => void;
-  onSelectWeatherLocation?: (loc: ResolvedLocation) => void;
-  onSetWeatherUnits: (units: WeatherUnits) => void;
-  onUseWeatherGeolocation: () => void;
   onGoogleSignIn: () => void;
   onGoogleSync: () => void;
   onGoogleLogout: () => void;
@@ -238,11 +227,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   googleUser,
   googleSyncing,
   googleError,
-  weatherLocationQuery,
-  weatherUnits,
-  weatherData = null,
-  weatherLoading = false,
-  weatherError = null,
   onClose,
   onToggleLayer,
   onDeleteCustomCalendar,
@@ -253,10 +237,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSetHeaderSubCalendar,
   onSetPrimaryTz,
   onSetSecondaryTz,
-  onSetWeatherLocationQuery,
-  onSelectWeatherLocation,
-  onSetWeatherUnits,
-  onUseWeatherGeolocation,
   onGoogleSignIn,
   onGoogleSync,
   onGoogleLogout,
@@ -271,12 +251,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     isInstalledApp && initialTab === 'apps' ? 'display' : initialTab;
   const [tab, setTab] = useState<SettingsTab>(safeInitialTab);
   const [worldFilter, setWorldFilter] = useState('');
-  const [worldGroupFilter, setWorldGroupFilter] = useState<WorldCalendarGroupId | 'all'>('all');
-  const [cityDraft, setCityDraft] = useState(weatherLocationQuery);
-
-  React.useEffect(() => {
-    setCityDraft(weatherLocationQuery);
-  }, [weatherLocationQuery]);
 
   React.useEffect(() => {
     if (open) {
@@ -332,7 +306,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const worldConversions = useMemo(() => {
     const q = worldFilter.trim().toLowerCase();
     return WORLD_CALENDAR_SYSTEMS.filter((s) => {
-      if (worldGroupFilter !== 'all' && s.group !== worldGroupFilter) return false;
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -343,7 +316,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       meta,
       val: convertToWorldCalendar(anchorDate, meta.id, gujaratiScript),
     }));
-  }, [anchorDate, gujaratiScript, worldFilter, worldGroupFilter]);
+  }, [anchorDate, gujaratiScript, worldFilter]);
 
   if (!open) return null;
 
@@ -545,95 +518,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
 
-              {/* Primary & Header Secondary Calendar */}
-              <div className="border-y border-[#ECECE9] dark:border-[#24242B] py-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="primary-calendar-select"
-                    className="block text-[12.5px] font-medium text-[#18181B] dark:text-[#F4F4F5] mb-1.5"
-                  >
-                    Primary calendar
-                  </label>
-                  <select
-                    id="primary-calendar-select"
-                    value={primaryCalendar}
-                    onChange={(e) => onSetPrimaryCalendar(e.target.value as WorldCalendarSystemId)}
-                    className="w-full h-[34px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md px-2.5 text-[12.5px] text-[#18181B] dark:text-[#F4F4F5] focus:outline-none focus:border-[#18181B]"
-                  >
-                    <option value="gregorian">Gregorian Calendar</option>
-                    {WORLD_CALENDAR_GROUPS.map((grp) => (
-                      <optgroup key={grp.id} label={grp.label}>
-                        {WORLD_CALENDAR_SYSTEMS.filter(
-                          (s) => s.group === grp.id && s.id !== 'gregorian'
-                        ).map((sys) => (
-                          <option key={sys.id} value={sys.id}>
-                            {sys.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="subheader-calendar-select"
-                    className="block text-[12.5px] font-medium text-[#18181B] dark:text-[#F4F4F5] mb-1.5"
-                  >
-                    Header subtitle
-                  </label>
-                  <select
-                    id="subheader-calendar-select"
-                    value={headerSubCalendar}
-                    onChange={(e) =>
-                      onSetHeaderSubCalendar(e.target.value as WorldCalendarSystemId | 'none')
-                    }
-                    className="w-full h-[34px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md px-2.5 text-[12.5px] text-[#18181B] dark:text-[#F4F4F5] focus:outline-none focus:border-[#18181B]"
-                  >
-                    <option value="none">None</option>
-                    {WORLD_CALENDAR_GROUPS.map((grp) => (
-                      <optgroup key={grp.id} label={grp.label}>
-                        {WORLD_CALENDAR_SYSTEMS.filter((s) => s.group === grp.id).map((sys) => (
-                          <option key={sys.id} value={sys.id}>
-                            {sys.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Search & Region Filter */}
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <div className="relative flex-1">
-                  <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={worldFilter}
-                    onChange={(e) => setWorldFilter(e.target.value)}
-                    placeholder={`Search ${WORLD_CALENDAR_SYSTEMS.length} calendars by name or region…`}
-                    className="w-full h-[36px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md pl-8 pr-3 text-[13px] text-[#18181B] dark:text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#18181B] dark:focus:border-[#A1A1AA]"
-                  />
-                </div>
-                <select
-                  value={worldGroupFilter}
-                  onChange={(e) =>
-                    setWorldGroupFilter(e.target.value as WorldCalendarGroupId | 'all')
-                  }
-                  aria-label="Filter by calendar category"
-                  className="h-[36px] sm:w-[215px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md px-2.5 text-[12.5px] text-[#18181B] dark:text-[#F4F4F5] focus:outline-none focus:border-[#18181B]"
-                >
-                  <option value="all">All categories ({WORLD_CALENDAR_SYSTEMS.length})</option>
-                  {WORLD_CALENDAR_GROUPS.map((grp) => {
-                    const count = WORLD_CALENDAR_SYSTEMS.filter((s) => s.group === grp.id).length;
-                    return (
-                      <option key={grp.id} value={grp.id}>
-                        {grp.label} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
+              {/* Search Box */}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={worldFilter}
+                  onChange={(e) => setWorldFilter(e.target.value)}
+                  placeholder={`Search ${WORLD_CALENDAR_SYSTEMS.length} calendars by name or region…`}
+                  className="w-full h-[36px] bg-white dark:bg-[#18181D] border border-[#DCDCD8] dark:border-[#2E2E36] rounded-md pl-8 pr-3 text-[13px] text-[#18181B] dark:text-[#F4F4F5] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#18181B] dark:focus:border-[#A1A1AA]"
+                />
               </div>
 
               {/* Clean Flat List of World Calendars */}
@@ -835,87 +729,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       ))}
                     </select>
                   </div>
-                </div>
-              </section>
-
-              {/* Weather */}
-              <section className="border-t border-[#ECECE9] dark:border-[#24242B] pt-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                      Weather location &amp; alerts
-                    </div>
-                    <div className="text-[12px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
-                      Used for daily forecasts and severe weather advisories.
-                    </div>
-                  </div>
-                  <div className="inline-flex p-0.5 rounded-md bg-[#F2F2EF] dark:bg-[#1C1C22] border border-[#E4E4E0] dark:border-[#2A2A32] text-[12px] font-medium">
-                    <button
-                      type="button"
-                      onClick={() => onSetWeatherUnits('METRIC')}
-                      className={`px-2.5 py-1 rounded-[5px] cursor-pointer transition-colors ${
-                        weatherUnits === 'METRIC'
-                          ? 'bg-white dark:bg-[#2B2B34] text-[#18181B] dark:text-white shadow-2xs'
-                          : 'text-[#71717A] hover:text-[#18181B] dark:hover:text-white'
-                      }`}
-                    >
-                      °C
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSetWeatherUnits('IMPERIAL')}
-                      className={`px-2.5 py-1 rounded-[5px] cursor-pointer transition-colors ${
-                        weatherUnits === 'IMPERIAL'
-                          ? 'bg-white dark:bg-[#2B2B34] text-[#18181B] dark:text-white shadow-2xs'
-                          : 'text-[#71717A] hover:text-[#18181B] dark:hover:text-white'
-                      }`}
-                    >
-                      °F
-                    </button>
-                  </div>
-                </div>
-
-                <LocationAutocompleteInput
-                  value={cityDraft}
-                  onChange={setCityDraft}
-                  onSelectLocation={(loc) => {
-                    if (onSelectWeatherLocation) {
-                      onSelectWeatherLocation(loc);
-                    } else {
-                      onSetWeatherLocationQuery(loc.formattedAddress || loc.name);
-                    }
-                  }}
-                  onSubmitText={(q) => onSetWeatherLocationQuery(q)}
-                  placeholder="Search city or region (e.g. Vadodara, Mumbai, London)"
-                  buttonLabel="Save"
-                  disabled={weatherLoading}
-                  size="md"
-                  clearOnSelect={false}
-                />
-
-                {weatherError && (
-                  <div className="p-2.5 rounded-lg bg-[#FFF5F5] dark:bg-red-950/60 border border-[#F5C2C7] dark:border-red-800/60 text-[12px] text-[#8A1520] dark:text-red-300">
-                    {weatherError}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={onUseWeatherGeolocation}
-                    disabled={weatherLoading}
-                    className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white cursor-pointer disabled:opacity-50"
-                  >
-                    <LocateFixed className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
-                    <span>{weatherLoading ? 'Detecting location...' : 'Use my current location'}</span>
-                  </button>
-
-                  {weatherData?.location.formattedAddress && (
-                    <span className="inline-flex items-center gap-1 text-[12px] text-[#71717A] dark:text-[#A1A1AA]">
-                      <MapPin className="w-3 h-3 shrink-0" />
-                      <span>Active: {weatherData.location.formattedAddress}</span>
-                    </span>
-                  )}
                 </div>
               </section>
             </div>

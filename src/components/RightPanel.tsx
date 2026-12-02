@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -68,18 +68,9 @@ import {
   startLiveTimer,
   stopLiveTimer,
 } from '../services/timeTrackingService';
-import {
-  ResolvedLocation,
-  WeatherBundle,
-  WeatherUnits,
-  formatTempRounded,
-  getHighestAlertSeverity,
-} from '../services/weatherService';
-import { SevereWeatherAlertsList, WeatherConditionIcon } from './WeatherWidget';
-import { LocationAutocompleteInput } from './LocationAutocompleteInput';
 import { SettingsTab } from './SettingsModal';
 
-export type RightPanelTab = 'agenda' | 'weather-time' | 'converter' | 'timer';
+export type RightPanelTab = 'agenda' | 'timer';
 
 export type RightSelection =
   | { kind: 'none' }
@@ -116,18 +107,7 @@ interface RightPanelProps {
   onSelectFestival: (fest: FestivalItem) => void;
   onQuickCreateEvent: (title: string) => void;
   onOpenSettings: (tab?: SettingsTab) => void;
-  onOpenAuth?: () => void;
   currentUser?: UserAccount | null;
-  weather: WeatherBundle | null;
-  weatherLoading: boolean;
-  weatherError: string | null;
-  weatherUnits: WeatherUnits;
-  weatherLocationQuery: string;
-  onChangeWeatherUnits: (u: WeatherUnits) => void;
-  onSearchWeatherCity: (q: string) => void;
-  onSelectWeatherLocation?: (loc: ResolvedLocation) => void;
-  onUseWeatherGeolocation: () => void;
-  onRefreshWeather: () => void;
   onJumpToDate: (d: Date) => void;
   showToast?: (msg: string) => void;
 }
@@ -164,18 +144,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onSelectFestival,
   onQuickCreateEvent,
   onOpenSettings,
-  onOpenAuth,
   currentUser,
-  weather,
-  weatherLoading,
-  weatherError,
-  weatherUnits,
-  weatherLocationQuery,
-  onChangeWeatherUnits,
-  onSearchWeatherCity,
-  onSelectWeatherLocation,
-  onUseWeatherGeolocation,
-  onRefreshWeather,
   onJumpToDate,
   showToast,
 }) => {
@@ -351,9 +320,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
   const pendingTaskCount = tasks.filter((t) => !t.completed).length;
 
-  const todayForecast =
-    weather?.daily.find((d) => d.dateKey === todayKey) || weather?.daily[0];
-
   return (
     <aside
       className={
@@ -362,71 +328,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           : 'w-[308px] shrink-0 h-full bg-[#FBFBFB] dark:bg-[#111114] border-l border-[#EBEBEB] dark:border-[#242429] flex flex-col transition-colors'
       }
     >
-      {/* Clean Top Bar: Compact Weather trigger + Settings + Account */}
+      {/* Clean Top Bar: Workspace label + Settings + Account */}
       <div className="h-[44px] px-3.5 border-b border-[#EBEBEB] dark:border-[#242429] flex items-center justify-between gap-2 shrink-0 bg-[#FBFBFB] dark:bg-[#111114]">
-        {(() => {
-          const activeAlerts = weather?.alerts || [];
-          const severity = getHighestAlertSeverity(activeAlerts);
-          const isCritical = severity === 'Extreme' || severity === 'Severe';
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveTab('weather-time')}
-              title={
-                activeAlerts.length > 0
-                  ? `${activeAlerts[0].event} — click to view severe weather alerts & forecast`
-                  : 'Open Weather & World Clocks'
-              }
-              className={`h-[28px] px-2 rounded-md border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer min-w-0 ${
-                activeAlerts.length > 0
-                  ? isCritical
-                    ? 'bg-[#FEF2F2] dark:bg-[#2A1215] border-[#F5C2C7] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
-                    : 'bg-[#FFFBEB] dark:bg-[#261D0D] border-[#FDE68A] dark:border-[#78350F] text-[#92400E] dark:text-[#FCD34D]'
-                  : activeTab === 'weather-time'
-                  ? 'bg-[#EFEFEF] dark:bg-[#23232A] border-[#DCDCDC] dark:border-[#3A3A44] text-[#1A1A1A] dark:text-[#F4F4F5]'
-                  : 'bg-white dark:bg-[#18181D] border-[#E4E4E4] dark:border-[#2C2C34] text-[#3F3F3F] dark:text-[#D4D4D8] hover:bg-[#F3F3F3] dark:hover:bg-[#23232A]'
-              }`}
-            >
-              {weather ? (
-                <>
-                  {activeAlerts.length > 0 && (
-                    <AlertTriangle
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isCritical
-                          ? 'text-[#B91C1C] dark:text-[#F87171]'
-                          : 'text-[#B45309] dark:text-[#FBBF24]'
-                      }`}
-                    />
-                  )}
-                  <WeatherConditionIcon
-                    iconBaseUri={weather.current.iconBaseUri}
-                    conditionType={weather.current.conditionType}
-                    isDaytime={weather.current.isDaytime}
-                    alt={weather.current.conditionText}
-                    className="w-3.5 h-3.5"
-                  />
-                  <span className="font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums">
-                    {formatTempRounded(weather.current.temperature)}
-                  </span>
-                  <span className="text-[#737373] dark:text-[#A1A1AA] truncate max-w-[92px]">
-                    {activeAlerts.length > 0
-                      ? activeAlerts.length > 1
-                        ? `${activeAlerts.length} alerts`
-                        : activeAlerts[0].event
-                      : weather.location.name}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <CloudSun className="w-3.5 h-3.5 text-[#737373] dark:text-[#A1A1AA]" />
-                  <span className="text-[#666666] dark:text-[#A1A1AA] truncate">
-                    {weatherLoading ? 'Loading...' : 'Weather'}
-                  </span>
-                </>
-              )}
-            </button>
-          );
-        })()}
+        <span className="text-[12px] font-semibold tracking-tight text-[#525252] dark:text-[#A1A1AA]">
+          Workspace
+        </span>
 
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -438,30 +344,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           >
             <Settings className="w-4 h-4" />
           </button>
-
-          {onOpenAuth && (
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              title={currentUser ? `${currentUser.name} (${currentUser.email})` : 'Sign in'}
-              aria-label="Account"
-              className="h-[28px] px-2 rounded-md border border-[#E4E4E4] dark:border-[#2C2C34] bg-white dark:bg-[#18181D] hover:bg-[#F3F3F3] dark:hover:bg-[#23232A] text-[11.5px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {currentUser?.avatar ? (
-                <img
-                  src={currentUser.avatar}
-                  alt={currentUser.name}
-                  referrerPolicy="no-referrer"
-                  className="w-4 h-4 rounded-full"
-                />
-              ) : (
-                <User className="w-3.5 h-3.5 text-[#525252] dark:text-[#A1A1AA]" />
-              )}
-              <span className="max-w-[74px] truncate">
-                {currentUser ? currentUser.name.split(' ')[0] : 'Sign in'}
-              </span>
-            </button>
-          )}
 
           {isDrawer && onCloseDrawer && (
             <button
@@ -745,7 +627,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   {selection.date.getDate()}, {selection.date.getFullYear()}
                 </div>
                 <div className="text-[11.5px] text-[#666666] dark:text-[#A1A1AA] mt-1">
-                  Gujarati Vikram Samvat {selection.panchang.vikramSamvat} · {selection.panchang.monthEn}{' '}
+                  Gujarati Vikram Samvat {selection.panchang.vikramSamvat} Â· {selection.panchang.monthEn}{' '}
                   {selection.panchang.pakshaEn} {selection.panchang.tithiEn}
                 </div>
               </div>
@@ -790,13 +672,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         </div>
       ) : (
         <>
-          {/* 4 Evenly-Spaced Clean Tabs — Zero Horizontal Overflow or Squeezing */}
-          <div className="px-2.5 py-2 border-b border-[#EBEBEB] dark:border-[#242429] grid grid-cols-4 gap-1 shrink-0 bg-[#FBFBFB] dark:bg-[#111114]">
+          {/* 2 Evenly-Spaced Clean Tabs: Agenda & Timer */}
+          <div className="px-2.5 py-2 border-b border-[#EBEBEB] dark:border-[#242429] grid grid-cols-2 gap-1 shrink-0 bg-[#FBFBFB] dark:bg-[#111114]">
             {(
               [
                 { id: 'agenda', label: 'Agenda', icon: CheckSquare },
-                { id: 'weather-time', label: 'Weather', icon: CloudSun },
-                { id: 'converter', label: 'Convert', icon: ArrowLeftRight },
                 { id: 'timer', label: 'Timer', icon: Timer },
               ] as const
             ).map((t) => {
@@ -815,12 +695,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{t.label}</span>
-                  {t.id === 'weather-time' && (weather?.alerts?.length ?? 0) > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#B91C1C] dark:bg-[#F87171]"
-                    />
-                  )}
                 </button>
               );
             })}
@@ -839,7 +713,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                       {anchorDate.getDate()}
                 </div>
                 <div className="text-[11px] text-[#7A7A7A] dark:text-[#A1A1AA]">
-                  {anchorKey === todayKey ? 'Today' : `${anchorDate.getFullYear()}`} · {primaryTz.abbr}
+                  {anchorKey === todayKey ? 'Today' : `${anchorDate.getFullYear()}`} Â· {primaryTz.abbr}
                 </div>
               </div>
               <span className="text-[11px] text-[#7A7A7A] dark:text-[#A1A1AA] tabular-nums">
@@ -882,7 +756,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
               {todayFestivals.length === 0 && dayEvents.length === 0 ? (
                 <div className="p-3 rounded-lg bg-white dark:bg-[#16161B] border border-[#EFEFEF] dark:border-[#242429] text-[12px] text-[#8C8C8C] dark:text-[#71717A]">
-                  Clear day — no events or holidays scheduled.
+                  Clear day â€” no events or holidays scheduled.
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -936,7 +810,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                             <div className="text-[11px] text-[#7A7A7A] dark:text-[#A1A1AA] tabular-nums">
                               {ev.allDay
                                 ? 'All day'
-                                : `${formatMinutesToTime(ev.startMinutes)} – ${formatMinutesToTime(ev.endMinutes)}`}
+                                : `${formatMinutesToTime(ev.startMinutes)} â€“ ${formatMinutesToTime(ev.endMinutes)}`}
                             </div>
                           </div>
                         </button>
@@ -1041,7 +915,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         {task.dueDate && (
                           <div className="text-[10.5px] text-[#8C8C8C] dark:text-[#71717A] tabular-nums mt-0.5">
                             {task.dueDate}
-                            {task.priority === 'high' ? ' · High priority' : ''}
+                            {task.priority === 'high' ? ' Â· High priority' : ''}
                           </div>
                         )}
                       </div>
@@ -1097,7 +971,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           className="px-2.5 py-1.5 rounded bg-white dark:bg-[#16161B] border border-[#EAEAEA] dark:border-[#26262E] text-[#1A1A1A] dark:text-[#F4F4F5] flex items-center justify-between text-[11.5px] tabular-nums"
                         >
                           <span>
-                            {slot.dateKey} · {formatMinutesToTime(slot.startMinutes)}–
+                            {slot.dateKey} Â· {formatMinutesToTime(slot.startMinutes)}â€“
                             {formatMinutesToTime(slot.endMinutes)}
                           </span>
                           <button
@@ -1132,446 +1006,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               )}
             </div>
           </>
-        )}
-
-        {/* ================= TAB 2: UNIFIED WEATHER + WORLD TIME ================= */}
-        {activeTab === 'weather-time' && (
-          <div className="space-y-4">
-            {/* Live Local Weather Card */}
-            <div className="rounded-xl bg-white dark:bg-[#16161B] border border-[#E6E6E6] dark:border-[#26262E] p-3.5 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-1.5 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 text-[#737373] dark:text-[#A1A1AA] mt-0.5 shrink-0" />
-                  <div className="min-w-0">
-                    <div
-                      title={weather?.location.formattedAddress || weatherLocationQuery}
-                      className="text-[12.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] truncate leading-tight"
-                    >
-                      {weather?.location.name || weatherLocationQuery.split(',')[0]}
-                    </div>
-                    {weather?.location.formattedAddress &&
-                      weather.location.formattedAddress.toLowerCase() !==
-                        weather.location.name.toLowerCase() && (
-                        <div className="text-[10.5px] text-[#7A7A7A] dark:text-[#A1A1AA] truncate leading-tight mt-0.5">
-                          {weather.location.formattedAddress}
-                        </div>
-                      )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <div className="inline-flex rounded border border-[#E2E2E2] dark:border-[#2E2E36] overflow-hidden text-[10.5px] font-medium">
-                    <button
-                      type="button"
-                      onClick={() => onChangeWeatherUnits('METRIC')}
-                      className={`px-1.5 py-0.5 cursor-pointer ${
-                        weatherUnits === 'METRIC'
-                          ? 'bg-[#1A1A1A] dark:bg-[#F4F4F5] text-white dark:text-[#09090B]'
-                          : 'bg-white dark:bg-[#1C1C22] text-[#666666] dark:text-[#A1A1AA]'
-                      }`}
-                    >
-                      °C
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeWeatherUnits('IMPERIAL')}
-                      className={`px-1.5 py-0.5 cursor-pointer ${
-                        weatherUnits === 'IMPERIAL'
-                          ? 'bg-[#1A1A1A] dark:bg-[#F4F4F5] text-white dark:text-[#09090B]'
-                          : 'bg-white dark:bg-[#1C1C22] text-[#666666] dark:text-[#A1A1AA]'
-                      }`}
-                    >
-                      °F
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onRefreshWeather}
-                    disabled={weatherLoading}
-                    aria-label="Refresh weather"
-                    className="p-1 rounded hover:bg-[#F2F2F2] dark:hover:bg-[#23232A] text-[#737373] dark:text-[#A1A1AA] cursor-pointer"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
-                  </button>
-                </div>
-              </div>
-
-              {weatherError && (
-                <div className="p-2.5 rounded-lg bg-[#FFF5F5] dark:bg-red-950/60 border border-[#F5C2C7] dark:border-red-800/60 text-[11.5px] text-[#8A1520] dark:text-red-300">
-                  {weatherError}
-                </div>
-              )}
-
-              {weatherLoading && !weather && (
-                <div className="py-5 text-center text-[12px] text-[#7A7A7A] dark:text-[#A1A1AA]">
-                  Loading live forecast...
-                </div>
-              )}
-
-              {weather && (
-                <>
-                  {weather.alerts && weather.alerts.length > 0 && (
-                    <SevereWeatherAlertsList alerts={weather.alerts} compact />
-                  )}
-
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-[#FAFAFA] dark:bg-[#1E1E25] border border-[#EFEFEF] dark:border-[#2C2C34] flex items-center justify-center shrink-0">
-                        <WeatherConditionIcon
-                          iconBaseUri={weather.current.iconBaseUri}
-                          conditionType={weather.current.conditionType}
-                          isDaytime={weather.current.isDaytime}
-                          alt={weather.current.conditionText}
-                          className="w-6 h-6"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[24px] font-bold text-[#1A1A1A] dark:text-[#F4F4F5] leading-none tabular-nums">
-                          {formatTempRounded(weather.current.temperature)}
-                          <span className="text-[12px] font-normal text-[#737373] dark:text-[#A1A1AA] ml-0.5">
-                            {weather.current.tempUnitSymbol}
-                          </span>
-                        </div>
-                        <div className="text-[11.5px] text-[#525252] dark:text-[#A1A1AA] truncate mt-1">
-                          {weather.current.conditionText}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="text-right text-[11px] text-[#737373] dark:text-[#A1A1AA] tabular-nums shrink-0">
-                      {weather.current.feelsLike !== null && (
-                        <div>Feels {formatTempRounded(weather.current.feelsLike)}</div>
-                      )}
-                      <div>
-                        H:{formatTempRounded(todayForecast?.maxTemp ?? weather.current.high24h)} · L:
-                        {formatTempRounded(todayForecast?.minTemp ?? weather.current.low24h)}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Metrics */}
-                  <div className="grid grid-cols-4 gap-1 text-center pt-2 border-t border-[#F2F2F2] dark:border-[#242429]">
-                    <div className="py-1 rounded bg-[#FAFAFA] dark:bg-[#1C1C22]">
-                      <div className="text-[9.5px] text-[#8C8C8C] dark:text-[#71717A] flex items-center justify-center gap-0.5">
-                        <Umbrella className="w-2.5 h-2.5" />
-                        <span>Rain</span>
-                      </div>
-                      <div className="text-[11.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums">
-                        {weather.current.precipPercent !== null
-                          ? `${weather.current.precipPercent}%`
-                          : '--'}
-                      </div>
-                    </div>
-                    <div className="py-1 rounded bg-[#FAFAFA] dark:bg-[#1C1C22]">
-                      <div className="text-[9.5px] text-[#8C8C8C] dark:text-[#71717A] flex items-center justify-center gap-0.5">
-                        <Droplets className="w-2.5 h-2.5" />
-                        <span>Humid</span>
-                      </div>
-                      <div className="text-[11.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums">
-                        {weather.current.humidity !== null ? `${weather.current.humidity}%` : '--'}
-                      </div>
-                    </div>
-                    <div className="py-1 rounded bg-[#FAFAFA] dark:bg-[#1C1C22]">
-                      <div className="text-[9.5px] text-[#8C8C8C] dark:text-[#71717A] flex items-center justify-center gap-0.5">
-                        <Wind className="w-2.5 h-2.5" />
-                        <span>Wind</span>
-                      </div>
-                      <div className="text-[11px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums truncate px-0.5">
-                        {weather.current.windSpeed !== null
-                          ? `${Math.round(weather.current.windSpeed)} ${weather.current.windUnitLabel}`
-                          : '--'}
-                      </div>
-                    </div>
-                    <div className="py-1 rounded bg-[#FAFAFA] dark:bg-[#1C1C22]">
-                      <div className="text-[9.5px] text-[#8C8C8C] dark:text-[#71717A] flex items-center justify-center gap-0.5">
-                        <Sun className="w-2.5 h-2.5" />
-                        <span>UV</span>
-                      </div>
-                      <div className="text-[11.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] tabular-nums">
-                        {weather.current.uvIndex !== null ? weather.current.uvIndex : '--'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 5-Day Forecast */}
-                  {weather.daily.length > 0 && (
-                    <div className="pt-2 border-t border-[#F2F2F2] dark:border-[#242429] divide-y divide-[#F5F5F5] dark:divide-[#242429]">
-                      {weather.daily.slice(0, 5).map((day) => {
-                        const d = parseDateKey(day.dateKey);
-                        const isToday = day.dateKey === todayKey;
-                        return (
-                          <button
-                            key={day.dateKey}
-                            type="button"
-                            onClick={() => onJumpToDate(d)}
-                            className="w-full py-1.5 flex items-center justify-between gap-2 text-[11.5px] hover:bg-[#FAFAFA] dark:hover:bg-[#1E1E25] rounded px-1 -mx-1 cursor-pointer"
-                          >
-                            <span
-                              className={`w-[54px] text-left shrink-0 ${
-                                isToday ? 'font-semibold text-[#DC2626]' : 'font-medium text-[#262626] dark:text-[#E4E4E7]'
-                              }`}
-                            >
-                              {isToday ? 'Today' : `${DAY_NAMES_SHORT[d.getDay()]} ${d.getDate()}`}
-                            </span>
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                              <WeatherConditionIcon
-                                iconBaseUri={day.iconBaseUri}
-                                conditionType={day.conditionType}
-                                isDaytime
-                                alt={day.conditionText}
-                                className="w-3.5 h-3.5"
-                              />
-                              <span className="text-[#666666] dark:text-[#A1A1AA] truncate">{day.conditionText}</span>
-                            </div>
-                            <span className="tabular-nums text-[#1A1A1A] dark:text-[#F4F4F5] font-medium shrink-0">
-                              <span className="text-[#8C8C8C] dark:text-[#71717A] font-normal mr-1">
-                                {formatTempRounded(day.minTemp)}
-                              </span>
-                              {formatTempRounded(day.maxTemp)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              )}
-
-              {/* Switch City / Current Location */}
-              <div className="pt-2 border-t border-[#F2F2F2] dark:border-[#242429] space-y-2">
-                <LocationAutocompleteInput
-                  value={weatherCityDraft}
-                  onChange={setWeatherCityDraft}
-                  onSelectLocation={(loc) => {
-                    if (onSelectWeatherLocation) {
-                      onSelectWeatherLocation(loc);
-                    } else {
-                      onSearchWeatherCity(loc.formattedAddress || loc.name);
-                    }
-                  }}
-                  onSubmitText={(q) => onSearchWeatherCity(q)}
-                  placeholder="Search city or location..."
-                  buttonLabel="Set"
-                  disabled={weatherLoading}
-                  size="sm"
-                  clearOnSelect
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGeoBusy(true);
-                    onUseWeatherGeolocation();
-                    window.setTimeout(() => setGeoBusy(false), 1800);
-                  }}
-                  disabled={geoBusy || weatherLoading}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#185D8F] dark:text-[#60A5FA] hover:underline cursor-pointer disabled:opacity-50"
-                >
-                  <LocateFixed className="w-3 h-3" />
-                  <span>{geoBusy || weatherLoading ? 'Locating...' : 'Use my current location'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Unified World Clocks Section */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#525252] dark:text-[#A1A1AA]" />
-                  <span className="text-[11px] font-semibold text-[#737373] dark:text-[#A1A1AA] uppercase tracking-wider">
-                    World Clocks
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAddCity((v) => !v)}
-                  className="text-[11px] font-medium text-[#185D8F] dark:text-[#60A5FA] hover:underline cursor-pointer"
-                >
-                  {showAddCity ? 'Close' : '+ Add city'}
-                </button>
-              </div>
-
-              {showAddCity && (
-                <div className="p-2 rounded-lg bg-white dark:bg-[#16161B] border border-[#E2E2E2] dark:border-[#26262E] flex flex-wrap gap-1">
-                  {PRESET_WORLD_CITIES.filter((c) => !selectedClockIds.includes(c.id)).map(
-                    (city) => (
-                      <button
-                        key={city.id}
-                        type="button"
-                        onClick={() => handleAddClockCity(city.id)}
-                        className="px-2 py-1 rounded bg-[#F5F5F5] dark:bg-[#1E1E25] hover:bg-[#EAEAEA] dark:hover:bg-[#272730] text-[11px] text-[#1A1A1A] dark:text-[#F4F4F5] cursor-pointer"
-                      >
-                        {city.name}
-                      </button>
-                    )
-                  )}
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                {activeCities.map((city) => {
-                  const info = getCityTimeInfo(city, nowTick);
-                  return (
-                    <div
-                      key={city.id}
-                      className="group p-2.5 rounded-lg bg-white dark:bg-[#16161B] border border-[#ECECEC] dark:border-[#26262E] flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[12.5px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5] truncate">
-                          {city.name}
-                        </div>
-                        <div className="text-[10.5px] text-[#7A7A7A] dark:text-[#A1A1AA] truncate">
-                          {info.dateString} · {info.utcOffsetString}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="text-right tabular-nums">
-                          <div className="text-[13.5px] font-semibold font-mono text-[#1A1A1A] dark:text-[#F4F4F5]">
-                            {info.timeShortString}{' '}
-                            <span className="text-[10px] font-sans font-medium text-[#737373] dark:text-[#A1A1AA]">
-                              {info.ampm}
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-[#8C8C8C] dark:text-[#71717A]">
-                            {info.isBusinessHours ? 'Work hours' : info.isDaytime ? 'Day' : 'Night'}
-                          </div>
-                        </div>
-                        {activeCities.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveClockCity(city.id)}
-                            aria-label={`Remove ${city.name}`}
-                            className="p-0.5 text-[#A3A3A3] dark:text-[#71717A] hover:text-[#C92A2A] dark:hover:text-red-400 opacity-0 group-hover:opacity-100 cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {overlapInfo && overlapInfo.bestWindows.length > 0 && (
-                <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#161922] border border-[#E2E8F0] dark:border-[#262E3F] text-[11.5px] text-[#334155] dark:text-[#CBD5E1]">
-                  <span className="font-semibold text-[#1A1A1A] dark:text-[#F4F4F5]">Overlap window: </span>
-                  <span className="font-mono tabular-nums">
-                    {overlapInfo.bestWindows.slice(0, 2).join(', ')}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ================= TAB 3: UNIVERSAL DATE CONVERTER ================= */}
-        {activeTab === 'converter' && (
-          <div className="space-y-3.5">
-            <div className="p-3 rounded-xl bg-white dark:bg-[#16161B] border border-[#E6E6E6] dark:border-[#26262E] space-y-3">
-              <div className="text-[12px] font-semibold text-[#1A1A1A] dark:text-[#F4F4F5]">
-                Universal Date Converter
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-[#737373] dark:text-[#A1A1AA] mb-1">Gregorian Date</label>
-                <input
-                  type="date"
-                  value={converterDateStr}
-                  onChange={(e) => setConverterDateStr(e.target.value)}
-                  className="w-full h-[32px] px-2.5 rounded-md border border-[#DCDCDC] dark:border-[#2E2E36] bg-white dark:bg-[#111114] text-[12px] text-[#1A1A1A] dark:text-[#F4F4F5] font-mono tabular-nums"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-2">
-                <div>
-                  <label className="block text-[11px] text-[#737373] dark:text-[#A1A1AA] mb-1">Source System</label>
-                  <select
-                    value={converterFromSys}
-                    onChange={(e) => setConverterFromSys(e.target.value as WorldCalendarSystemId)}
-                    className="w-full h-[32px] px-2 rounded-md border border-[#DCDCDC] dark:border-[#2E2E36] bg-white dark:bg-[#111114] text-[12px] text-[#1A1A1A] dark:text-[#F4F4F5]"
-                  >
-                    {WORLD_CALENDAR_GROUPS.map((grp) => (
-                      <optgroup key={grp.id} label={grp.label}>
-                        {WORLD_CALENDAR_SYSTEMS.filter((s) => s.group === grp.id).map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <div className="mt-1 text-[12px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5] bg-[#FAFAFA] dark:bg-[#1C1C22] px-2.5 py-1.5 rounded border border-[#EFEFEF] dark:border-[#27272E]">
-                    <div>{fromConversion.formatted}</div>
-                    <div className="text-[10.5px] font-normal text-[#737373] dark:text-[#A1A1AA] mt-0.5">
-                      {WORLD_CALENDAR_SYSTEMS.find((s) => s.id === converterFromSys)?.region} · {fromConversion.status}
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-[#737373] dark:text-[#A1A1AA] mb-1">Target System</label>
-                  <select
-                    value={converterToSys}
-                    onChange={(e) => setConverterToSys(e.target.value as WorldCalendarSystemId)}
-                    className="w-full h-[32px] px-2 rounded-md border border-[#DCDCDC] dark:border-[#2E2E36] bg-white dark:bg-[#111114] text-[12px] text-[#1A1A1A] dark:text-[#F4F4F5]"
-                  >
-                    {WORLD_CALENDAR_GROUPS.map((grp) => (
-                      <optgroup key={grp.id} label={grp.label}>
-                        {WORLD_CALENDAR_SYSTEMS.filter((s) => s.group === grp.id).map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <div className="mt-1 text-[12px] font-semibold text-[#185D8F] dark:text-sky-300 bg-[#F0F9FF] dark:bg-sky-950/40 px-2.5 py-1.5 rounded border border-[#CBE7FA] dark:border-sky-800/50">
-                    <div>{toConversion.formatted}</div>
-                    <div className="text-[10.5px] font-normal text-[#47789C] dark:text-sky-300/80 mt-0.5">
-                      {WORLD_CALENDAR_SYSTEMS.find((s) => s.id === converterToSys)?.region} · {toConversion.status}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onJumpToDate(converterDateObj)}
-                className="w-full py-1.5 rounded-md bg-[#1A1A1A] dark:bg-[#F4F4F5] hover:bg-[#333333] dark:hover:bg-white text-white dark:text-[#09090B] text-[12px] font-medium cursor-pointer"
-              >
-                Jump Calendar to This Date
-              </button>
-            </div>
-
-            {enabledWorldCalendars.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#737373] dark:text-[#A1A1AA] uppercase tracking-wider">
-                    Active World Calendars
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenSettings('world')}
-                    className="text-[11px] text-[#185D8F] dark:text-[#60A5FA] hover:underline cursor-pointer"
-                  >
-                    Manage
-                  </button>
-                </div>
-                <div className="divide-y divide-[#F0F0F0] dark:divide-[#242429] rounded-lg bg-white dark:bg-[#16161B] border border-[#ECECEC] dark:border-[#26262E] px-3">
-                  {enabledWorldCalendars.map((sysId) => {
-                    const val = convertToWorldCalendar(converterDateObj, sysId, gujaratiScript);
-                    return (
-                      <div key={sysId} className="py-2">
-                        <div className="text-[11px] text-[#737373] dark:text-[#A1A1AA]">{val.name}</div>
-                        <div className="text-[12px] font-medium text-[#1A1A1A] dark:text-[#F4F4F5] mt-0.5">
-                          {val.formatted}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
         )}
 
         {/* ================= TAB 4: TIME TRACKER ================= */}
@@ -1677,7 +1111,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           {entry.activityName}
                         </div>
                         <div className="text-[10.5px] text-[#8C8C8C] dark:text-[#71717A] tabular-nums">
-                          {CATEGORY_META[entry.category].label} · {entry.durationMinutes}m
+                          {CATEGORY_META[entry.category].label} Â· {entry.durationMinutes}m
                         </div>
                       </div>
                       <button

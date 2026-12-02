@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|screenshots/|icons/|favicon|android-chrome|apple-touch-icon|manifest|sw\\.js|workbox-).*)",
+      "source": "/((?!assets/|screenshots/|icons/|favicon|android-chrome|apple-touch-icon|manifest|sitemap\\.xml|robots\\.txt|sw\\.js|workbox-).*)",
       "destination": "/index.html"
     }
   ]

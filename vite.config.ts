@@ -5,12 +5,25 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+function detectGithubRepoFromGitConfig(): string {
+  try {
+    const gitConfigPath = path.resolve(import.meta.dirname, '.git/config');
+    if (!fs.existsSync(gitConfigPath)) return 'Pandyashweta/calander.q';
+    const raw = fs.readFileSync(gitConfigPath, 'utf8');
+    const match = raw.match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/m);
+    return match?.[1] || 'Pandyashweta/calander.q';
+  } catch {
+    return 'Pandyashweta/calander.q';
+  }
+}
+
 export default defineConfig(() => {
   const autoGithubRepo = (
     process.env.VITE_GITHUB_REPO ||
     (process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
       ? `${process.env.VERCEL_GIT_REPO_OWNER}/${process.env.VERCEL_GIT_REPO_SLUG}`
-      : '')
+      : '') ||
+    detectGithubRepoFromGitConfig()
   ).trim();
   const directInstallerUrl = (process.env.VITE_WINDOWS_INSTALLER_URL || '').trim();
 
@@ -31,6 +44,8 @@ export default defineConfig(() => {
           'apple-touch-icon.png',
           'android-chrome-192x192.png',
           'android-chrome-512x512.png',
+          'sitemap.xml',
+          'robots.txt',
         ],
         manifest: {
           id: '/',
@@ -39,7 +54,7 @@ export default defineConfig(() => {
           name: 'Calander.Q',
           short_name: 'Calander.Q',
           description:
-            'Universal calendar platform with 163 world calendars, regional holidays, live weather alerts, and world clocks.',
+            'Universal calendar platform with 18 curated world calendars, regional holidays, Gujarati Panchang, Agenda, and Focus Timer — no account required.',
           start_url: '/?open=calendar',
           scope: '/',
           display: 'standalone',
@@ -102,7 +117,7 @@ export default defineConfig(() => {
         } as Record<string, unknown>,
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
-          globIgnores: ['screenshots/**', 'videos/**', 'assets/aistudio/**'],
+          globIgnores: ['screenshots/**'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/__\//],
           runtimeCaching: [

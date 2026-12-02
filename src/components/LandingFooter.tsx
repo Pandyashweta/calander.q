@@ -4,11 +4,13 @@ import { WORLD_CALENDAR_SYSTEMS } from '../data/worldCalendars';
 interface LandingFooterProps {
   onOpenCalendar: () => void;
   onOpenDownloadHub?: () => void;
+  compact?: boolean;
 }
 
 export const LandingFooter: React.FC<LandingFooterProps> = ({
   onOpenCalendar,
   onOpenDownloadHub,
+  compact = false,
 }) => {
   const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (!onOpenDownloadHub || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -17,10 +19,14 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
   };
 
   return (
-    <footer className="bg-[#0F0F0F] border-t border-white/[0.1] text-[#858585]">
-      <div className="max-w-[1120px] mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col md:flex-row justify-between gap-10">
+    <footer className="bg-[#0F0F0F] border-t border-white/[0.1] text-[#858585] shrink-0">
+      <div
+        className={`max-w-[1120px] mx-auto px-5 sm:px-8 flex flex-col md:flex-row justify-between gap-6 ${
+          compact ? 'py-4 sm:py-5' : 'py-12 sm:py-14 gap-10'
+        }`}
+      >
         {/* Left Column: Brand, Tagline, Credit */}
-        <div className="space-y-5">
+        <div className={compact ? 'space-y-1.5' : 'space-y-5'}>
           <a
             href="/"
             onClick={handleHomeClick}
@@ -36,9 +42,9 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({
             </span>
           </a>
 
-          <p className="text-[13.5px] leading-[1.45] text-[#858585] max-w-[360px]">
-            The universal calendar built for precision. {WORLD_CALENDAR_SYSTEMS.length} world
-            calendars, holidays, live weather alerts, and world clocks in one quiet workspace.
+          <p className="text-[13.5px] leading-[1.45] text-[#858585] max-w-[380px]">
+            The universal calendar built for precision. {WORLD_CALENDAR_SYSTEMS.length} curated
+            world calendars, regional holidays, Agenda &amp; Focus Timer—no account required.
           </p>
 
           <div className="pt-1 flex items-center gap-1.5 text-[12.5px] text-[#858585] whitespace-nowrap">

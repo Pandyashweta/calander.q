@@ -72,28 +72,17 @@ import { AppDownloadHub } from './components/AppDownloadHub';
 import { OfflineSyncIndicator } from './components/OfflineSyncIndicator';
 import { useViewport } from './hooks/useViewport';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
-import { AuthModal, AuthModalTab } from './components/AuthModal';
 import {
   fetchCurrentAccount,
   fetchSyncedEventsApi,
   fetchSyncedPreferencesApi,
   getStoredUser,
   isLocalModeAllowed,
+  logoutApi,
   oauthApi,
   saveSyncedEventsApi,
   saveSyncedPreferencesApi,
 } from './services/authClient';
-import {
-  DailyForecastItem,
-  ResolvedLocation,
-  WeatherBundle,
-  WeatherUnits,
-  detectLocationByIp,
-  fetchWeatherForCityQuery,
-  fetchWeatherForCoords,
-  getDefaultCityQueryForTimezone,
-  reverseGeocodeCoords,
-} from './services/weatherService';
 
 const STORAGE_EVENTS_KEY = 'calendar_q_events_v3';
 const STORAGE_LAYERS_KEY = 'calendar_q_layers_v4';
@@ -445,28 +434,6 @@ export default function App() {
     return found || TIMEZONE_OPTIONS.find((t) => t.id === 'UTC') || TIMEZONE_OPTIONS[0];
   });
 
-  // Weather preferences (location-aware from local timezone unless customized)
-  const [weatherUnits, setWeatherUnits] = useState<WeatherUnits>(() => {
-    const u = readAppLocalPref<string>('weatherUnits', '');
-    if (u === 'IMPERIAL' || u === 'METRIC') return u;
-    return detectLocalHolidayRegion() === 'US' ? 'IMPERIAL' : 'METRIC';
-  });
-
-  const [customWeatherCity, setCustomWeatherCity] = useState<string | null>(() => {
-    const city = readAppLocalPref<string>('customWeatherCity', '').trim();
-    return city || null;
-  });
-
-  const [geoLocation, setGeoLocation] = useState<ResolvedLocation | null>(null);
-  const [weatherData, setWeatherData] = useState<WeatherBundle | null>(null);
-  const [weatherLoading, setWeatherLoading] = useState(false);
-  const [weatherError, setWeatherError] = useState<string | null>(null);
-
-  const weatherLocationQuery = useMemo(
-    () => customWeatherCity || getDefaultCityQueryForTimezone(primaryTz.id),
-    [customWeatherCity, primaryTz.id]
-  );
-
   const [activeCalendarId, setActiveCalendarId] = useState<string>('personal');
   const [selection, setSelection] = useState<RightSelection>({ kind: 'none' });
   const [shareMode, setShareMode] = useState(false);
@@ -487,9 +454,6 @@ export default function App() {
   });
   const { canInstall: pwaCanInstall, isInstalled: pwaIsInstalled } = usePWAInstall();
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authInitialTab, setAuthInitialTab] = useState<AuthModalTab>('signin');
 
   useEffect(() => {
     document.title = 'Calander.Q';
@@ -552,6 +516,12 @@ export default function App() {
       setCurrentUser(user);
       if (user && isFreshLogin) {
         applyCleanSignedInWorkspace();
+      } else if (!user) {
+        // Keep Firebase Google session in sync when user signs out from AuthModal
+        void logoutGoogle().catch(() => {});
+        setGoogleUser(null);
+        setGoogleEvents([]);
+        setLayers((prev) => prev.filter((l) => l.type !== 'google'));
       }
     },
     [applyCleanSignedInWorkspace]
@@ -657,8 +627,6 @@ export default function App() {
       headerSubCalendar,
       primaryTzId: primaryTz.id,
       secondaryTzId: secondaryTz.id,
-      weatherUnits,
-      customWeatherCity,
     };
 
     if (pwaIsInstalled) {
@@ -679,8 +647,6 @@ export default function App() {
     headerSubCalendar,
     primaryTz,
     secondaryTz,
-    weatherUnits,
-    customWeatherCity,
     pwaIsInstalled,
     currentUser,
   ]);
@@ -710,120 +676,6 @@ export default function App() {
       setMobileViewOverride(null);
     }
   }, [viewport.width, mobileViewOverride]);
-
-  // Fetch live weather forecast
-  const loadWeather = useCallback(
-    async (forceRefresh = false) => {
-      setWeatherLoading(true);
-      setWeatherError(null);
-      try {
-        const bundle = geoLocation
-          ? await fetchWeatherForCoords(geoLocation, weatherUnits, forceRefresh)
-          : await fetchWeatherForCityQuery(
-              weatherLocationQuery,
-              weatherUnits,
-              forceRefresh
-            );
-        setWeatherData(bundle);
-        setWeatherError(null);
-      } catch (err: unknown) {
-        const msg =
-          err instanceof Error ? err.message : 'Unable to load weather forecast.';
-        setWeatherError(msg);
-      } finally {
-        setWeatherLoading(false);
-      }
-    },
-    [geoLocation, weatherLocationQuery, weatherUnits]
-  );
-
-  useEffect(() => {
-    if (appSurface !== 'calendar' && appSurface !== 'settings') return;
-    void loadWeather(false);
-  }, [appSurface, loadWeather]);
-
-  const handleSetWeatherCity = useCallback(
-    (city: string) => {
-      const cleaned = city.trim();
-      if (!cleaned) return;
-      setWeatherError(null);
-      setGeoLocation(null);
-      setCustomWeatherCity(cleaned);
-      showToast(`Weather location updated to ${cleaned}`);
-    },
-    [showToast]
-  );
-
-  const handleSelectResolvedLocation = useCallback(
-    (loc: ResolvedLocation) => {
-      const displayLabel = loc.formattedAddress || loc.name;
-      setWeatherError(null);
-      setGeoLocation(loc);
-      setCustomWeatherCity(displayLabel);
-      showToast(`Weather location updated to ${displayLabel}`);
-    },
-    [showToast]
-  );
-
-  const handleUseWeatherGeolocation = useCallback(() => {
-    setWeatherLoading(true);
-    setWeatherError(null);
-
-    const fallbackToIpLocation = async () => {
-      try {
-        const ipLoc = await detectLocationByIp();
-        if (ipLoc) {
-          const displayLabel = ipLoc.formattedAddress || ipLoc.name;
-          setWeatherError(null);
-          setGeoLocation(ipLoc);
-          setCustomWeatherCity(displayLabel);
-          showToast(`Weather synced to ${displayLabel}`);
-          return;
-        }
-      } catch {
-        // fall through to gentle message
-      }
-      setWeatherLoading(false);
-      setWeatherError('Could not detect your location automatically. Search and pick a city below.');
-    };
-
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      void fallbackToIpLocation();
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const resolved = await reverseGeocodeCoords(
-            pos.coords.latitude,
-            pos.coords.longitude
-          );
-          const displayLabel = resolved.formattedAddress || resolved.name;
-          setWeatherError(null);
-          setGeoLocation(resolved);
-          setCustomWeatherCity(displayLabel);
-          showToast(`Weather synced to ${displayLabel}`);
-        } catch {
-          void fallbackToIpLocation();
-        }
-      },
-      () => {
-        void fallbackToIpLocation();
-      },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
-    );
-  }, [showToast]);
-
-  const dailyForecastByDate = useMemo(() => {
-    const map = new Map<string, DailyForecastItem>();
-    if (weatherData?.daily) {
-      for (const item of weatherData.daily) {
-        map.set(item.dateKey, item);
-      }
-    }
-    return map;
-  }, [weatherData]);
 
   // Sync Google Calendar list + events around anchorDate (newly fetched layers start unchecked to keep sign-in clean)
   const syncGoogleCalendarData = useCallback(
@@ -900,10 +752,15 @@ export default function App() {
         setGoogleUser(null);
         setGoogleEvents([]);
         setLayers((prev) => prev.filter((l) => l.type !== 'google'));
+      },
+      (errMsg) => {
+        setGoogleError(errMsg);
+        setGoogleSyncing(false);
+        showToast(errMsg);
       }
     );
     return () => unsub();
-  }, [syncGoogleCalendarData]);
+  }, [syncGoogleCalendarData, showToast]);
 
   // Re-fetch Google events smoothly when user navigates across months
   const anchorMonthKey = `${anchorDate.getFullYear()}-${anchorDate.getMonth()}`;
@@ -941,7 +798,6 @@ export default function App() {
             // Sign-in still succeeds even if Calendar API sync needs retry
           }
         }
-        setAuthModalOpen(false);
         setGoogleSyncing(false);
         showToast(`Signed in as ${res.user.email || 'Google account'}`);
       } else {
@@ -957,6 +813,17 @@ export default function App() {
     }
   }, [applyCleanSignedInWorkspace, syncGoogleCalendarData, showToast]);
 
+  const handleManualGoogleSync = useCallback(async () => {
+    const token = getAccessToken();
+    if (!token) {
+      // After a page reload Firebase restores the user, but OAuth access tokens are memory-only;
+      // re-run Google sign-in to obtain a fresh Calendar API access token.
+      await handleGoogleSignIn().catch(() => {});
+      return;
+    }
+    await syncGoogleCalendarData(token);
+  }, [handleGoogleSignIn, syncGoogleCalendarData]);
+
   const handleGoogleLogout = useCallback(async () => {
     await logoutGoogle();
     setGoogleUser(null);
@@ -964,8 +831,12 @@ export default function App() {
     setLayers((prev) => prev.filter((l) => l.type !== 'google'));
     setActiveCalendarId('personal');
     setSelection({ kind: 'none' });
+    if (currentUser?.provider === 'google') {
+      await logoutApi().catch(() => {});
+      setCurrentUser(null);
+    }
     showToast('Disconnected Google Calendar');
-  }, [showToast]);
+  }, [currentUser?.provider, showToast]);
 
   useEffect(() => {
     if (!viewMenuOpen) return;
@@ -1474,8 +1345,7 @@ export default function App() {
       if (
         isInput ||
         activeModal ||
-        pendingMutation ||
-        authModalOpen
+        pendingMutation
       ) {
         return;
       }
@@ -1527,6 +1397,12 @@ export default function App() {
         setLeftOpen((v) => !v);
       } else if (e.key === ']') {
         setRightOpen((v) => !v);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.kind === 'event') {
+        const selectedEvt = allEvents.find((ev) => ev.id === selection.eventId);
+        if (selectedEvt) {
+          e.preventDefault();
+          handleDeleteEvent(selectedEvt);
+        }
       } else if (e.key === 'Escape') {
         setSelection({ kind: 'none' });
         setShareMode(false);
@@ -1540,7 +1416,9 @@ export default function App() {
     activeModal,
     settingsTab,
     pendingMutation,
-    authModalOpen,
+    selection,
+    allEvents,
+    handleDeleteEvent,
     handleToday,
     navigateSurface,
     openSettings,
@@ -1560,14 +1438,6 @@ export default function App() {
     setRightOpen(true);
     if (viewport.isDrawerMode) setLeftOpen(false);
   }, [viewport.isDrawerMode]);
-
-  const handleOpenAuth = useCallback(
-    (tab?: AuthModalTab) => {
-      setAuthInitialTab(tab || (currentUser ? 'profile' : 'signin'));
-      setAuthModalOpen(true);
-    },
-    [currentUser]
-  );
 
   // ========= SURFACE 1: HOME / DOWNLOAD PAGE (Browser only) =========
   if (appSurface === 'download' && !pwaIsInstalled) {
@@ -1616,11 +1486,6 @@ export default function App() {
           googleUser={googleUser}
           googleSyncing={googleSyncing}
           googleError={googleError}
-          weatherData={weatherData}
-          weatherLoading={weatherLoading}
-          weatherError={weatherError}
-          weatherLocationQuery={weatherLocationQuery}
-          weatherUnits={weatherUnits}
           isInstalledApp={pwaIsInstalled}
           onClose={() => navigateSurface('calendar')}
           onToggleLayer={handleToggleLayer}
@@ -1648,14 +1513,10 @@ export default function App() {
           }}
           onSetPrimaryTz={setPrimaryTz}
           onSetSecondaryTz={setSecondaryTz}
-          onSetWeatherLocationQuery={handleSetWeatherCity}
-          onSelectWeatherLocation={handleSelectResolvedLocation}
-          onSetWeatherUnits={setWeatherUnits}
-          onUseWeatherGeolocation={handleUseWeatherGeolocation}
           onGoogleSignIn={() => {
             void handleGoogleSignIn().catch(() => {});
           }}
-          onGoogleSync={() => void syncGoogleCalendarData()}
+          onGoogleSync={() => void handleManualGoogleSync()}
           onGoogleLogout={handleGoogleLogout}
           onOpenDownloadHub={!pwaIsInstalled ? () => navigateSurface('download') : undefined}
           notificationsEnabled={notificationsEnabled}
@@ -1791,7 +1652,7 @@ export default function App() {
             onGoogleSignIn={() => {
               void handleGoogleSignIn().catch(() => {});
             }}
-            onGoogleSync={() => void syncGoogleCalendarData()}
+            onGoogleSync={() => void handleManualGoogleSync()}
             onGoogleLogout={handleGoogleLogout}
             onOpenSettings={(tab) => {
               if (viewport.isDrawerMode) setLeftOpen(false);
@@ -2054,7 +1915,6 @@ export default function App() {
               availabilitySlots={availabilitySlots}
               isPhone={viewport.isPhone}
               isDrawerMode={viewport.isDrawerMode}
-              dailyForecastByDate={dailyForecastByDate}
               onSelectEvent={(ev) => {
                 setSelection({ kind: 'event', eventId: ev.id });
                 openRightDrawer();
@@ -2121,18 +1981,7 @@ export default function App() {
               if (viewport.isDrawerMode) setRightOpen(false);
               openSettings(tab);
             }}
-            onOpenAuth={() => handleOpenAuth()}
             currentUser={currentUser}
-            weather={weatherData}
-            weatherLoading={weatherLoading}
-            weatherError={weatherError}
-            weatherUnits={weatherUnits}
-            weatherLocationQuery={weatherLocationQuery}
-            onChangeWeatherUnits={setWeatherUnits}
-            onSearchWeatherCity={handleSetWeatherCity}
-            onSelectWeatherLocation={handleSelectResolvedLocation}
-            onUseWeatherGeolocation={handleUseWeatherGeolocation}
-            onRefreshWeather={() => void loadWeather(true)}
             onJumpToDate={(d) => {
               setAnchorDate(d);
               if (viewport.isDrawerMode) setRightOpen(false);
@@ -2164,18 +2013,6 @@ export default function App() {
         onCreateEventNow={handleCreateEventNow}
         onSetPrimaryTz={setPrimaryTz}
         onSetSecondaryTz={setSecondaryTz}
-      />
-
-      {/* Local-First Device Account + Real Google Authentication Modal */}
-      <AuthModal
-        open={authModalOpen}
-        initialTab={authInitialTab}
-        currentUser={currentUser}
-        onClose={() => setAuthModalOpen(false)}
-        onUserChange={handleUserAuthChange}
-        onGoogleSignIn={handleGoogleSignIn}
-        googleSyncing={googleSyncing}
-        showToast={showToast}
       />
 
       {/* Footer Copyright Banner */}
