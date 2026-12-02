@@ -342,11 +342,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-y-[2px]">
+        <div className="grid grid-cols-7 gap-y-[3px]">
           {miniDays.map((day, idx) => {
             const key = formatDateKey(day);
             const isCurrentMonth = day.getMonth() === miniMonthOffset.month;
             const isToday = isSameDay(day, today);
+            const isSelected = isSameDay(day, anchorDate);
             const inRange = visibleKeySet.has(key);
 
             const col = idx % 7;
@@ -354,11 +355,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               col > 0 && visibleKeySet.has(formatDateKey(miniDays[idx - 1]));
             const nextInRange =
               col < 6 && visibleKeySet.has(formatDateKey(miniDays[idx + 1]));
+            const isMultiDayRange = inRange && (prevInRange || nextInRange);
 
             let rangeBgClass = '';
-            if (inRange) {
-              if (!prevInRange && !nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-[6px]';
-              else if (!prevInRange && nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-l-[6px]';
+            if (isMultiDayRange) {
+              if (!prevInRange && nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-l-[6px]';
               else if (prevInRange && !nextInRange) rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C] rounded-r-[6px]';
               else rangeBgClass = 'bg-[#EAEAEA] dark:bg-[#24242C]';
             }
@@ -366,7 +367,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             return (
               <div
                 key={key}
-                className={`flex items-center justify-center h-[26px] ${rangeBgClass}`}
+                className={`flex items-center justify-center h-[24px] ${rangeBgClass}`}
               >
                 <button
                   type="button"
@@ -374,6 +375,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   className={`w-[24px] h-[24px] flex items-center justify-center text-[11.5px] tabular-nums rounded-[6px] transition-colors cursor-pointer ${
                     isToday
                       ? 'bg-[#DC2626] text-white font-semibold shadow-xs'
+                      : isSelected || (inRange && !isMultiDayRange)
+                      ? 'bg-[#E2E2E6] dark:bg-[#2E2E38] text-[#111111] dark:text-white font-semibold'
                       : isCurrentMonth
                       ? 'text-[#1F1F1F] dark:text-[#E4E4E7] hover:bg-[#E2E2E2] dark:hover:bg-[#272730] font-medium'
                       : 'text-[#BDBDBD] dark:text-[#52525B] hover:bg-[#EFEFEF] dark:hover:bg-[#1C1C22]'
@@ -839,143 +842,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
 
         {/* ================= SECTION 4: GOOGLE CALENDAR ================= */}
-        {groups
-          .filter((g) => g.isGoogleGroup)
-          .map((group) => {
-            const isCollapsed = Boolean(collapsedGroups[group.id]);
-            return (
-              <div key={group.id} className="px-3.5 py-3 border-t border-[#EFEFEF] dark:border-[#242429]">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleGroupCollapse(group.id)}
-                    className="flex items-center gap-1.5 min-w-0 text-left hover:text-[#1A1A1A] dark:hover:text-white cursor-pointer group/title"
-                    aria-expanded={!isCollapsed}
-                  >
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-[#8C8C8C] dark:text-[#71717A] group-hover/title:text-[#1A1A1A] dark:group-hover/title:text-white transition-transform duration-200 shrink-0 ${
-                        isCollapsed ? '-rotate-90' : 'rotate-0'
-                      }`}
-                    />
-                    <span className="text-[11.5px] font-semibold text-[#6B6B6B] dark:text-[#A1A1AA] group-hover/title:text-[#1A1A1A] dark:group-hover/title:text-white transition-colors truncate">
-                      {googleUser?.email || group.label}
-                    </span>
-                  </button>
-
-                  {googleUser && (
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={onGoogleSync}
-                        disabled={googleSyncing}
-                        title="Sync Google Calendar"
-                        aria-label="Sync Google Calendar"
-                        className="p-1 rounded hover:bg-[#ECECEC] dark:hover:bg-[#1E1E24] text-[#7A7A7A] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-white cursor-pointer"
-                      >
-                        <RefreshCw
-                          className={`w-3 h-3 ${googleSyncing ? 'animate-spin' : ''}`}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onGoogleLogout}
-                        title="Disconnect Google Calendar"
-                        aria-label="Disconnect Google Calendar"
-                        className="p-1 rounded hover:bg-[#FDE2E4] dark:hover:bg-red-950/60 text-[#7A7A7A] dark:text-[#A1A1AA] hover:text-[#8A1520] dark:hover:text-red-300 cursor-pointer"
-                      >
-                        <LogOut className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {!isCollapsed && (
-                  <div>
-                    {!googleUser ? (
-                      <div className="space-y-1.5">
-                        <GoogleSignInButton
-                          onClick={onGoogleSignIn}
-                          disabled={googleSyncing}
-                          compact
-                        />
-                        <p className="text-[11px] text-[#8C8C8C] dark:text-[#71717A] leading-snug">
-                          Optional two-way Google Calendar sync.
-                        </p>
-                      </div>
-                    ) : googleLayers.length === 0 ? (
-                      <div className="text-[11.5px] text-[#8C8C8C] dark:text-[#71717A] py-1">
-                        {googleSyncing ? 'Loading calendars...' : 'No calendars loaded yet.'}
-                      </div>
-                    ) : (
-                      <div className="space-y-0.5">
-                        {googleLayers.map((layer) => {
-                          const theme = COLOR_THEMES[layer.color] || COLOR_THEMES.blue;
-                          const dotColor = layer.customHex || theme.dot;
-                          return (
-                            <button
-                              key={layer.id}
-                              type="button"
-                              onClick={() => {
-                                onToggleLayer(layer.id);
-                                if (!layer.visible) onSetActiveCalendar(layer.id);
-                              }}
-                              className="w-full flex items-center gap-2.5 py-[4.5px] px-1 -mx-1 rounded-md hover:bg-[#F0F0F0] dark:hover:bg-[#1C1C22] text-left cursor-pointer"
-                            >
-                              <span
-                                className="w-[13px] h-[13px] rounded-[3.5px] flex items-center justify-center shrink-0"
-                                style={{
-                                  backgroundColor: layer.visible ? dotColor : 'transparent',
-                                  border: layer.visible
-                                    ? `1px solid ${dotColor}`
-                                    : `1.5px solid ${dotColor}`,
-                                }}
-                              >
-                                {layer.visible && (
-                                  <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />
-                                )}
-                              </span>
-                              <span
-                                className={`text-[12.5px] truncate ${
-                                  layer.visible
-                                    ? 'text-[#1F1F1F] dark:text-[#F4F4F5] font-medium'
-                                    : 'text-[#8C8C8C] dark:text-[#71717A]'
-                                }`}
-                              >
-                                {layer.name}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-      </div>
-
-      {/* Bottom Footer Actions */}
-      <div className="px-3.5 py-2.5 border-t border-[#EBEBEB] dark:border-[#242429] shrink-0 space-y-1.5">
-        <button
-          type="button"
-          onClick={() => onOpenSettings('display')}
-          className="w-full py-1.5 px-2.5 rounded-md bg-white dark:bg-[#18181D] border border-[#E4E4E4] dark:border-[#2C2C34] hover:bg-[#F3F3F3] dark:hover:bg-[#23232A] text-[12px] font-medium text-[#3F3F3F] dark:text-[#F4F4F5] flex items-center gap-2 transition-colors cursor-pointer"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-[#737373] dark:text-[#A1A1AA] shrink-0" />
-          <span className="truncate">Settings</span>
-        </button>
-
-        {!isInstalledApp && onOpenDownloadHub && (
-          <button
-            type="button"
-            onClick={onOpenDownloadHub}
-            className="w-full py-1.5 px-2.5 rounded-md hover:bg-[#EFEFEF] dark:hover:bg-[#1C1C22] text-[11.5px] font-medium text-[#666666] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Download App</span>
-          </button>
-        )}
       </div>
     </aside>
   );

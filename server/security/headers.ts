@@ -14,6 +14,7 @@ export function buildCspHeader(): string {
         "'self'",
         'https://apis.google.com',
         'https://accounts.google.com',
+        'https://www.google.com',
         'https://www.gstatic.com',
       ]
     : [
@@ -21,6 +22,7 @@ export function buildCspHeader(): string {
         "'unsafe-inline'",
         'https://apis.google.com',
         'https://accounts.google.com',
+        'https://www.google.com',
         'https://www.gstatic.com',
       ];
 
@@ -32,6 +34,7 @@ export function buildCspHeader(): string {
     'https://firebaseinstallations.googleapis.com',
     'https://accounts.google.com',
     'https://apis.google.com',
+    'https://www.google.com',
     'https://fonts.googleapis.com',
     'https://fonts.gstatic.com',
   ];

@@ -15,11 +15,6 @@ export const WORLD_CALENDAR_GROUPS: Array<{
   { id: 'indian', label: 'Indian Calendars' },
   { id: 'religious-me', label: 'Religious & Middle Eastern' },
   { id: 'asian', label: 'East & Southeast Asian' },
-  { id: 'african', label: 'African Calendars' },
-  { id: 'western', label: 'Western & European' },
-  { id: 'indigenous-american', label: 'Indigenous & Mesoamerican' },
-  { id: 'liturgical', label: 'Religious & Liturgical' },
-  { id: 'special-historical', label: 'Historical & Special Systems' },
 ];
 
 export const MASTER_REFERENCE_LINKS = [
@@ -54,7 +49,7 @@ type RawSystemTuple = [
   string,
 ];
 
-// Curated 35 main calendars (33 core world calendars + Indian Festivals + Gujarati Tithis)
+// Curated 18 world calendars (Indian, Islamic Hijri, East & Southeast Asian)
 const RAW_SYSTEMS: RawSystemTuple[] = [
   // ==================== 1. INDIAN CALENDARS (12) ====================
   ['indian-festivals', 'Indian Festivals', 'indian', 'Diwali, Holi, Navratri, Eid, Pongal & more', 'Active', 'List_of_festivals_in_India'],
@@ -70,42 +65,15 @@ const RAW_SYSTEMS: RawSystemTuple[] = [
   ['odia-panji', 'Odia Panji', 'indian', 'Odisha, India', 'Regional', 'Odia_calendar'],
   ['nepali-bs', 'Nepali Bikram Sambat', 'indian', 'Nepal (Official)', 'Active', 'Bikram_Sambat'],
 
-  // ==================== 2. RELIGIOUS & MIDDLE EASTERN (6) ====================
+  // ==================== 2. RELIGIOUS & MIDDLE EASTERN (1) ====================
   ['islamic-hijri', 'Islamic Hijri Calendar', 'religious-me', 'Global Islamic', 'Active', 'Islamic_calendar'],
-  ['umm-al-qura', 'Umm al-Qura Calendar', 'religious-me', 'Saudi Arabia & Gulf', 'Active', 'Islamic_calendar#Umm_al-Qura_calendar'],
-  ['hebrew', 'Hebrew Calendar', 'religious-me', 'Israel & Global Jewish', 'Active', 'Hebrew_calendar'],
-  ['solar-hijri', 'Persian Solar Hijri', 'religious-me', 'Iran & Afghanistan', 'Active', 'Solar_Hijri_calendar'],
-  ['bahai', 'Baháʼí Calendar', 'religious-me', 'Global Baháʼí', 'Active', 'Bah%C3%A1%CA%BC%C3%AD_calendar'],
-  ['zoroastrian', 'Zoroastrian Calendar', 'religious-me', 'Iran & Global Zoroastrian', 'Active', 'Zoroastrian_calendar'],
 
-  // ==================== 3. EAST & SOUTHEAST ASIAN (9) ====================
+  // ==================== 3. EAST & SOUTHEAST ASIAN (5) ====================
   ['chinese', 'Chinese Calendar', 'asian', 'China & Sinosphere', 'Active', 'Chinese_calendar'],
   ['japanese', 'Japanese Era Calendar', 'asian', 'Japan (Official Era)', 'Active', 'Japanese_era_name'],
   ['korean', 'Korean Calendar', 'asian', 'Korea (Dangun Era)', 'Regional', 'Korean_calendar'],
   ['vietnamese', 'Vietnamese Calendar', 'asian', 'Vietnam (Âm Lịch)', 'Active', 'Vietnamese_calendar'],
   ['thai-solar', 'Thai Buddhist Calendar', 'asian', 'Thailand (Official BE)', 'Active', 'Thai_solar_calendar'],
-  ['burmese', 'Burmese Calendar', 'asian', 'Myanmar (Maha Sakarit)', 'Active', 'Burmese_calendar'],
-  ['tibetan', 'Tibetan Calendar', 'asian', 'Tibet & Himalayas', 'Active', 'Tibetan_calendar'],
-  ['balinese-saka', 'Balinese Saka Calendar', 'asian', 'Bali, Indonesia', 'Regional', 'Balinese_saka_calendar'],
-  ['javanese', 'Javanese Calendar', 'asian', 'Java (Saka & Pasaran)', 'Regional', 'Javanese_calendar'],
-
-  // ==================== 4. AFRICAN (2) ====================
-  ['ethiopian', 'Ethiopian Calendar', 'african', 'Ethiopia & Eritrea', 'Active', 'Ethiopian_calendar'],
-  ['coptic', 'Coptic Calendar', 'african', 'Egypt (Alexandrian)', 'Active', 'Coptic_calendar'],
-
-  // ==================== 5. WESTERN & EUROPEAN (3) ====================
-  ['gregorian', 'Gregorian Calendar', 'western', 'International Civil Standard', 'Active', 'Gregorian_calendar'],
-  ['julian', 'Julian Calendar', 'western', 'Historical & Orthodox', 'Historical', 'Julian_calendar'],
-  ['iso-week', 'ISO Week Date', 'western', 'ISO 8601 Standard', 'Active', 'ISO_week_date'],
-
-  // ==================== 6. INDIGENOUS & MESOAMERICAN (1) ====================
-  ['maya-long-count', 'Maya Long Count', 'indigenous-american', 'Mesoamerica (Linear Era)', 'Historical', 'Mesoamerican_Long_Count_calendar'],
-
-  // ==================== 7. RELIGIOUS & LITURGICAL (1) ====================
-  ['christian-liturgical', 'Christian Liturgical', 'liturgical', 'Global Christian Year', 'Active', 'Liturgical_year'],
-
-  // ==================== 8. HISTORICAL & SPECIAL (1) ====================
-  ['holocene', 'Holocene Calendar', 'special-historical', 'Universal (+10,000 HE)', 'Specialized', 'Holocene_calendar'],
 ];
 
 export const WORLD_CALENDAR_SYSTEMS: WorldCalendarSystemMeta[] = RAW_SYSTEMS.map(

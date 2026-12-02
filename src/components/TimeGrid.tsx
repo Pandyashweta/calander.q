@@ -9,11 +9,6 @@ import {
   TimezoneOption,
   WorldCalendarSystemId,
 } from '../types/calendar';
-import {
-  DailyForecastItem,
-  formatTempRounded,
-  getWeatherIconUrl,
-} from '../services/weatherService';
 import { getFestivalsForDate } from '../data/festivalsAndDays';
 import { getGujaratiPanchang } from '../data/gujaratiPanchang';
 import { convertToWorldCalendar, getWorldCalendarsForDate } from '../data/worldCalendars';
@@ -52,7 +47,6 @@ interface TimeGridProps {
   availabilitySlots: AvailabilitySlot[];
   isPhone?: boolean;
   isDrawerMode?: boolean;
-  dailyForecastByDate?: Map<string, DailyForecastItem>;
   onSelectEvent: (event: CalendarEvent) => void;
   onSelectFestival: (festival: FestivalItem, panchang: GujaratiPanchang) => void;
   onSelectDayPanchang: (date: Date, panchang: GujaratiPanchang) => void;
@@ -101,7 +95,6 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
   availabilitySlots,
   isPhone = false,
   isDrawerMode = false,
-  dailyForecastByDate,
   onSelectEvent,
   onSelectFestival,
   onSelectDayPanchang,
@@ -455,8 +448,6 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                   const isToday = isSameDay(day, today);
                   const panchang = panchangByDay[idx];
                   const subCalVal = subCalByDay ? subCalByDay[idx] : null;
-                  const forecast = dailyForecastByDate?.get(dateKey) || null;
-                  const forecastIcon = forecast ? getWeatherIconUrl(forecast.iconBaseUri) : null;
                   const isHighlightedGujTithi =
                     effectiveSubCal === 'gujarati-vikram' &&
                     (panchang.tithiNum === 15 || panchang.tithiNum === 11);
@@ -492,25 +483,6 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                             {day.getDate()}
                           </span>
                         </button>
-
-                        {forecast && forecast.maxTemp !== null && !isPhone && (
-                          <span
-                            title={`${forecast.conditionText} · High ${formatTempRounded(
-                              forecast.maxTemp
-                            )} / Low ${formatTempRounded(forecast.minTemp)}`}
-                            className="hidden md:inline-flex items-center gap-0.5 text-[10.5px] text-[#7A7A7A] dark:text-[#A1A1AA] tabular-nums shrink-0"
-                          >
-                            {forecastIcon && (
-                              <img
-                                src={forecastIcon}
-                                alt=""
-                                referrerPolicy="no-referrer"
-                                className="w-3.5 h-3.5 object-contain"
-                              />
-                            )}
-                            <span>{formatTempRounded(forecast.maxTemp)}</span>
-                          </span>
-                        )}
                       </div>
 
                       {/* Unified Multi-Calendar Secondary Date Badges */}

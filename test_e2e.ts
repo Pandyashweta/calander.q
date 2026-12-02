@@ -186,8 +186,8 @@ async function runTests() {
     new Date(2026, 10, 8),  // Diwali period 2026
   ];
 
-  assert(WORLD_CALENDAR_GROUPS.length === 11, `Found ${WORLD_CALENDAR_GROUPS.length} world calendar categories (expected 11)`);
-  assert(WORLD_CALENDAR_SYSTEMS.length >= 163, `Found ${WORLD_CALENDAR_SYSTEMS.length} registered world calendar systems (>= 163)`);
+  assert(WORLD_CALENDAR_GROUPS.length === 3, `Found ${WORLD_CALENDAR_GROUPS.length} world calendar categories (expected 3)`);
+  assert(WORLD_CALENDAR_SYSTEMS.length === 18, `Found ${WORLD_CALENDAR_SYSTEMS.length} registered world calendar systems (expected 18)`);
 
   const nepaliSystem = WORLD_CALENDAR_SYSTEMS.find((s) => s.id === 'nepali-bs');
   assert(Boolean(nepaliSystem), 'Nepali Bikram Sambat (nepali-bs) registered in system catalog');
@@ -206,17 +206,17 @@ async function runTests() {
   assert(true, `All ${WORLD_CALENDAR_SYSTEMS.length} world calendar systems converted cleanly across all test dates with valid formatted outputs`);
 
   // Spot check representative systems across categories
-  const isoWeekCheck = convertToWorldCalendar(new Date(2026, 0, 1), 'iso-week', false);
-  assert(isoWeekCheck.formatted.includes('Week') || isoWeekCheck.formatted.includes('2026-W'), `ISO week output: ${isoWeekCheck.formatted}`);
+  const hijriCheck = convertToWorldCalendar(new Date(2026, 0, 1), 'islamic-hijri', false);
+  assert(Boolean(hijriCheck.formatted), `Islamic Hijri output: ${hijriCheck.formatted}`);
 
-  const mayaCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'maya-long-count', false);
-  assert(Boolean(mayaCheck.formatted), `Maya Long Count output: ${mayaCheck.formatted}`);
+  const chineseCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'chinese', false);
+  assert(Boolean(chineseCheck.formatted), `Chinese output: ${chineseCheck.formatted}`);
 
-  const ethiopianCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'ethiopian', false);
-  assert(Boolean(ethiopianCheck.formatted), `Ethiopian output: ${ethiopianCheck.formatted}`);
+  const japaneseCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'japanese', false);
+  assert(Boolean(japaneseCheck.formatted), `Japanese Era output: ${japaneseCheck.formatted}`);
 
-  const solarHijriCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'solar-hijri', false);
-  assert(Boolean(solarHijriCheck.formatted), `Persian Solar Hijri output: ${solarHijriCheck.formatted}`);
+  const sakaCheck = convertToWorldCalendar(new Date(2026, 2, 20), 'indian-saka', false);
+  assert(Boolean(sakaCheck.formatted), `Indian Saka output: ${sakaCheck.formatted}`);
 
   // ==========================================
   // TEST 4: Complete Hindu Panchang Calculations
