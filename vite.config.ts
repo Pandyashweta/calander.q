@@ -6,7 +6,19 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const autoGithubRepo = (
+    process.env.VITE_GITHUB_REPO ||
+    (process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
+      ? `${process.env.VERCEL_GIT_REPO_OWNER}/${process.env.VERCEL_GIT_REPO_SLUG}`
+      : '')
+  ).trim();
+  const directInstallerUrl = (process.env.VITE_WINDOWS_INSTALLER_URL || '').trim();
+
   return {
+    define: {
+      __AUTO_GITHUB_REPO__: JSON.stringify(autoGithubRepo),
+      __WINDOWS_INSTALLER_URL__: JSON.stringify(directInstallerUrl),
+    },
     plugins: [
       react(),
       tailwindcss(),

@@ -1,6 +1,7 @@
 {
   "appId": "com.calanderq.app",
   "productName": "Calander.Q",
+  "compression": "normal",
   "npmRebuild": false,
   "directories": {
     "output": "release"

@@ -15,6 +15,9 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { LandingFooter } from './LandingFooter';
 import featureDevicesImage from '../assets/images/calander_q_devices_showcase_1795951759652.jpg';
 
+declare const __AUTO_GITHUB_REPO__: string;
+declare const __WINDOWS_INSTALLER_URL__: string;
+
 interface AppDownloadHubProps {
   onOpenCalendar: () => void;
   showToast?: (msg: string) => void;
@@ -24,9 +27,28 @@ interface PackagedBinaryInfo {
   filename: string;
   url: string;
   chunkUrl?: string;
-  sizeBytes: number;
+  sizeBytes?: number;
   sha256?: string;
   ext?: string;
+  isDirectExternal?: boolean;
+}
+
+const DEFAULT_WINDOWS_FILENAME = 'calander-q-setup-windows-amd64.exe';
+
+function getConfiguredInstallerUrl(): string {
+  const envUrl = (
+    import.meta.env?.VITE_WINDOWS_INSTALLER_URL ||
+    (typeof __WINDOWS_INSTALLER_URL__ === 'string' ? __WINDOWS_INSTALLER_URL__ : '')
+  ).trim();
+  return envUrl;
+}
+
+function getConfiguredGithubRepo(): string {
+  const repo = (
+    import.meta.env?.VITE_GITHUB_REPO ||
+    (typeof __AUTO_GITHUB_REPO__ === 'string' ? __AUTO_GITHUB_REPO__ : '')
+  ).trim();
+  return repo.replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
 }
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -92,14 +114,94 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
   const fetchWindowsPackage = async () => {
     setCheckingPackage(true);
     try {
-      const resp = await fetch('/api/downloads/available', { cache: 'no-store' });
-      if (resp.ok) {
-        const data = await resp.json();
-        setWindowsPackage(data?.windows || null);
-      } else {
-        setWindowsPackage(null);
+      // 1. Check local / Express backend package endpoint (AI Studio & self-hosted server)
+      try {
+        const resp = await fetch('/api/downloads/available', { cache: 'no-store' });
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (resp.ok && ct.includes('application/json')) {
+          const data = await resp.json();
+          if (data?.windows?.url) {
+            setWindowsPackage(data.windows as PackagedBinaryInfo);
+            return;
+          }
+        }
+      } catch {
+        // Static hosts like Vercel don't run /api/downloads/available — continue to hosted fallbacks
       }
-    } catch {
+
+      // 2. Check explicit external installer URL (VITE_WINDOWS_INSTALLER_URL)
+      const directUrl = getConfiguredInstallerUrl();
+      if (directUrl) {
+        const parsedName =
+          directUrl.split('?')[0].split('/').filter(Boolean).pop() || DEFAULT_WINDOWS_FILENAME;
+        setWindowsPackage({
+          filename: parsedName.toLowerCase().endsWith('.exe')
+            ? parsedName
+            : DEFAULT_WINDOWS_FILENAME,
+          url: directUrl,
+          ext: '.exe',
+          isDirectExternal: true,
+        });
+        return;
+      }
+
+      // 3. Auto-discover latest Windows .exe from connected GitHub Releases (works automatically on Vercel)
+      const githubRepo = getConfiguredGithubRepo();
+      if (githubRepo && githubRepo.includes('/')) {
+        try {
+          let relResp = await fetch(
+            `https://api.github.com/repos/${githubRepo}/releases/latest`,
+            { headers: { Accept: 'application/vnd.github+json' } }
+          );
+          let releaseData: { assets?: Array<{ name?: string; browser_download_url?: string; size?: number }> } | null = null;
+          if (relResp.ok) {
+            releaseData = await relResp.json();
+          } else if (relResp.status === 404) {
+            // Also check prereleases / drafts list if no "latest" tag is marked
+            const listResp = await fetch(
+              `https://api.github.com/repos/${githubRepo}/releases?per_page=5`,
+              { headers: { Accept: 'application/vnd.github+json' } }
+            );
+            if (listResp.ok) {
+              const list = await listResp.json();
+              if (Array.isArray(list) && list.length > 0) {
+                releaseData = list.find((r) =>
+                  Array.isArray(r?.assets) &&
+                  r.assets.some((a: { name?: string }) =>
+                    typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')
+                  )
+                ) || null;
+              }
+            }
+          } else if (relResp.status === 403) {
+            // GitHub API rate-limited — still provide the canonical latest release download URL
+            setWindowsPackage({
+              filename: DEFAULT_WINDOWS_FILENAME,
+              url: `https://github.com/${githubRepo}/releases/latest/download/${DEFAULT_WINDOWS_FILENAME}`,
+              ext: '.exe',
+              isDirectExternal: true,
+            });
+            return;
+          }
+
+          const exeAsset = releaseData?.assets?.find(
+            (a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')
+          );
+          if (exeAsset?.browser_download_url) {
+            setWindowsPackage({
+              filename: exeAsset.name || DEFAULT_WINDOWS_FILENAME,
+              url: exeAsset.browser_download_url,
+              sizeBytes: typeof exeAsset.size === 'number' && exeAsset.size > 0 ? exeAsset.size : undefined,
+              ext: '.exe',
+              isDirectExternal: true,
+            });
+            return;
+          }
+        } catch {
+          // fall through cleanly
+        }
+      }
+
       setWindowsPackage(null);
     } finally {
       setCheckingPackage(false);
@@ -126,6 +228,26 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
   const handleChunkedDownload = async (initialPkg: PackagedBinaryInfo) => {
     if (downloadState.active) return;
 
+    // External hosted installer (GitHub Releases / CDN) downloads directly via the browser
+    if (initialPkg.isDirectExternal || !initialPkg.chunkUrl || !initialPkg.sizeBytes) {
+      const link = document.createElement('a');
+      link.href = initialPkg.url;
+      link.download = initialPkg.filename;
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setDownloadState({
+        active: false,
+        loadedBytes: initialPkg.sizeBytes || 0,
+        totalBytes: initialPkg.sizeBytes || 0,
+        completed: true,
+        error: null,
+      });
+      showToast?.(`Downloading ${initialPkg.filename}…`);
+      return;
+    }
+
     const controller = new AbortController();
     downloadAbortRef.current = controller;
 
@@ -136,7 +258,8 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
         cache: 'no-store',
         signal: controller.signal,
       });
-      if (metaResp.ok) {
+      const ct = (metaResp.headers.get('content-type') || '').toLowerCase();
+      if (metaResp.ok && ct.includes('application/json')) {
         const metaData = await metaResp.json();
         if (metaData?.windows?.sizeBytes) {
           pkg = metaData.windows as PackagedBinaryInfo;
@@ -147,7 +270,11 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
       if ((err as Error)?.name === 'AbortError') return;
     }
 
-    const totalBytes = pkg.sizeBytes;
+    const totalBytes = pkg.sizeBytes || 0;
+    if (totalBytes <= 0) {
+      window.location.href = pkg.url;
+      return;
+    }
     const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB binary chunks stay safely inside all proxy limits
     const totalChunks = Math.ceil(totalBytes / CHUNK_SIZE);
     const assembled = new Uint8Array(totalBytes);
@@ -401,8 +528,12 @@ export const AppDownloadHub: React.FC<AppDownloadHubProps> = ({
                                   downloadState.loadedBytes
                                 )} / ${formatSizeMb(downloadState.totalBytes)})`
                               : downloadState.completed
-                              ? `Download Again (${formatSizeMb(windowsPackage.sizeBytes)})`
-                              : `Download .exe (${formatSizeMb(windowsPackage.sizeBytes)})`}
+                              ? windowsPackage.sizeBytes
+                                ? `Download Again (${formatSizeMb(windowsPackage.sizeBytes)})`
+                                : 'Download Again (.exe)'
+                              : windowsPackage.sizeBytes
+                              ? `Download .exe (${formatSizeMb(windowsPackage.sizeBytes)})`
+                              : 'Download .exe'}
                           </span>
                         </button>
 

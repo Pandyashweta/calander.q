@@ -1,0 +1,55 @@
+name: Build & Publish Windows Installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Package Windows 64-bit installer (.exe)
+        run: npx electron-builder --win nsis --x64 --config electron-builder.json
+
+      - name: Publish installer to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $exe = "release/calander-q-setup-windows-amd64.exe"
+          if (-not (Test-Path $exe)) {
+            $exe = (Get-ChildItem -Path release -Filter "*.exe" | Select-Object -First 1).FullName
+          }
+          if (-not $exe) {
+            throw "Windows installer .exe not found in release/"
+          }
+          gh release view "$env:RELEASE_TAG" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$env:RELEASE_TAG" "$exe" --clobber
+          } else {
+            gh release create "$env:RELEASE_TAG" "$exe" --title "Calander.Q $env:RELEASE_TAG" --notes "Calander.Q Windows 64-bit Desktop Installer" --latest
+          }
