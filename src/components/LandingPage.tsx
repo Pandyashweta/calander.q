@@ -100,10 +100,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenCalendar }) => {
                     </div>
                   ) : (
                     <img
-                      src="/screenshots/workspace-month-dark.png"
-                      alt="Calander.Q month workspace preview"
+                      src="/screenshots/workspace-showcase.jpg"
+                      alt="Calander.Q workspace on laptop and mobile"
                       onError={() => setImgError(true)}
-                      className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.02]"
                     />
                   )}
                 </div>
