@@ -68,6 +68,7 @@ import {
   SettingsTab,
 } from './components/SettingsModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { LandingPage } from './components/LandingPage';
 import { OfflineSyncIndicator } from './components/OfflineSyncIndicator';
 import { useViewport } from './hooks/useViewport';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
@@ -88,7 +89,7 @@ const STORAGE_LAYERS_KEY = 'calendar_q_layers_v4';
 const STORAGE_PREFS_KEY = 'calendar_q_prefs_v3';
 const STORAGE_THEME_KEY = 'calendar_q_theme_v1';
 
-type AppSurface = 'settings' | 'calendar';
+type AppSurface = 'landing' | 'settings' | 'calendar';
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   day: 'Day',
@@ -99,10 +100,11 @@ const VIEW_LABELS: Record<ViewMode, string> = {
 };
 
 function getInitialSurface(): AppSurface {
-  if (typeof window === 'undefined') return 'calendar';
+  if (typeof window === 'undefined') return 'landing';
   const params = new URLSearchParams(window.location.search);
   if (params.get('page') === 'settings') return 'settings';
-  return 'calendar';
+  if (params.get('open') === 'calendar' || isLocalModeAllowed()) return 'calendar';
+  return 'landing';
 }
 
 const VALID_WORLD_CALENDAR_IDS = new Set<WorldCalendarSystemId>(
@@ -163,9 +165,9 @@ export default function App() {
 
     const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (themeMeta) {
-      themeMeta.content = darkMode ? '#0A0908' : '#FFFFFF';
+      themeMeta.content = darkMode || appSurface === 'landing' ? '#0A0908' : '#FFFFFF';
     }
-  }, [darkMode]);
+  }, [darkMode, appSurface]);
 
   const [today, setToday] = useState<Date>(() => {
     const now = new Date();
@@ -1430,6 +1432,11 @@ export default function App() {
     if (viewport.isDrawerMode) setLeftOpen(false);
   }, [viewport.isDrawerMode]);
 
+  // ========= SURFACE 1: WEB LANDING PAGE (Browser only) =========
+  if (appSurface === 'landing' && !pwaIsInstalled) {
+    return <LandingPage onOpenCalendar={() => navigateSurface('calendar')} />;
+  }
+
   // ========= SURFACE: DEDICATED CALENDAR SETTINGS PAGE =========
   if (appSurface === 'settings') {
     return (
@@ -1647,6 +1654,18 @@ export default function App() {
                   className="p-1.5 -ml-0.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
                 >
                   <PanelLeft className="w-4 h-4" />
+                </button>
+              )}
+
+              {!pwaIsInstalled && (
+                <button
+                  type="button"
+                  onClick={() => navigateSurface('landing')}
+                  title="Back to Calander.Q Overview"
+                  aria-label="Back to Overview"
+                  className="p-1.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
+                >
+                  <Home className="w-3.5 h-3.5" />
                 </button>
               )}
 

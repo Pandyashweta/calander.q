@@ -4,12 +4,9 @@
 
 | Route / Surface | Purpose | Auth Required |
 | --- | --- | --- |
-| `/` | App Download Hub & Windows `amd64` desktop installer landing page | No |
-| `/?open=calendar` | Main interactive calendar workspace (Day, 3-day, 5-day, Week, Month views) | No (optional sign-in for sync) |
-| `/?page=download` | Explicit App Download Hub surface | No |
-| `/?page=settings` | Application settings (calendars, weather, notifications, account) | No |
-| `/?page=about` | Product overview & release info | No |
-| `/?page=legal` | Privacy & terms information | No |
+| `/` | Web-only Overview & About landing page (opens straight into Calendar) | No |
+| `/?open=calendar` | Main interactive calendar workspace (Day, 3-day, 5-day, Week, Month views) | No |
+| `/?page=settings` | Application settings (holidays, 18 world calendars, display, notifications) | No |
 | `/sitemap.xml` | XML sitemap for search engines | No |
 | `/robots.txt` | Crawler directives (`/api/` and `/downloads/` disallowed) | No |
 
