@@ -37,8 +37,7 @@ export type SettingsTab =
   | 'festivals'
   | 'world'
   | 'display'
-  | 'notifications'
-  | 'google';
+  | 'notifications';
 
 export interface LanguageOption {
   code: string;
@@ -196,12 +195,6 @@ const NAV_GROUPS: Array<{
     items: [
       { id: 'display', label: 'Display', icon: CloudSun },
       { id: 'notifications', label: 'Notifications', icon: Bell },
-    ],
-  },
-  {
-    title: 'Connections',
-    items: [
-      { id: 'google', label: 'Google Calendar', icon: Calendar },
     ],
   },
 ];
@@ -722,116 +715,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
 
-
-          {/* ==================== TAB 6: GOOGLE CALENDAR ==================== */}
-          {tab === 'google' && (
-            <div className="space-y-6">
-              <div>
-                <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#18181B] dark:text-white">
-                  Google Calendar
-                </h1>
-                <p className="text-[13px] text-[#71717A] dark:text-[#A1A1AA] mt-1">
-                  Link your Google account to sync events. Connected calendars stay unchecked until you turn them on.
-                </p>
-              </div>
-
-              {googleError && (
-                <div className="rounded-md bg-[#FEF2F2] dark:bg-red-950/60 border border-[#F5C2C7] dark:border-red-800/60 px-3 py-2 text-[12.5px] text-[#991B1B] dark:text-red-300">
-                  {googleError}
-                </div>
-              )}
-
-              <div className="border-t border-[#ECECE9] dark:border-[#24242B] pt-5">
-                {!googleUser ? (
-                  <div className="max-w-[260px]">
-                    <GoogleSignInButton onClick={onGoogleSignIn} disabled={googleSyncing} />
-                  </div>
-                ) : (
-                  <div className="space-y-6">
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#ECECE9] dark:border-[#24242B]">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {googleUser.photoURL ? (
-                          <img
-                            src={googleUser.photoURL}
-                            alt={googleUser.displayName || 'Google account'}
-                            referrerPolicy="no-referrer"
-                            className="w-9 h-9 rounded-full shrink-0"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-full bg-[#18181B] dark:bg-[#F4F4F5] text-white dark:text-[#111114] text-[13px] font-semibold flex items-center justify-center shrink-0">
-                            {(googleUser.email || 'G')[0].toUpperCase()}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5] truncate">
-                            {googleUser.displayName || 'Google Account'}
-                          </div>
-                          <div className="text-[12px] text-[#71717A] truncate">
-                            {googleUser.email}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={onGoogleSync}
-                          disabled={googleSyncing}
-                          className="h-[32px] px-3 rounded-md border border-[#DCDCD8] dark:border-[#2E2E36] text-[12.5px] font-medium text-[#18181B] dark:text-[#F4F4F5] hover:bg-[#F7F7F5] dark:hover:bg-[#1E1E24] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 ${googleSyncing ? 'animate-spin' : ''}`} />
-                          <span>{googleSyncing ? 'Syncing' : 'Sync'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onGoogleLogout}
-                          className="h-[32px] px-3 rounded-md border border-[#DCDCD8] dark:border-[#2E2E36] text-[12.5px] font-medium text-[#71717A] hover:text-[#991B1B] hover:border-[#F5C2C7] inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          <span>Disconnect</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-[12px] font-medium text-[#71717A] pb-2 border-b border-[#ECECE9] dark:border-[#24242B]">
-                        Google calendars
-                      </div>
-                      {googleLayers.length === 0 ? (
-                        <p className="text-[12.5px] text-[#71717A] py-3">
-                          No Google calendars loaded yet. Click Sync to refresh.
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-[#F2F2EF] dark:divide-[#202026]">
-                          {googleLayers.map((cal) => {
-                            const theme = COLOR_THEMES[cal.color] || COLOR_THEMES.blue;
-                            return (
-                              <div key={cal.id} className="py-3 flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <span
-                                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                                    style={{ backgroundColor: cal.customHex || theme.dot }}
-                                  />
-                                  <span className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5] truncate">
-                                    {cal.name}
-                                  </span>
-                                </div>
-                                <Switch
-                                  checked={cal.visible}
-                                  onChange={() => onToggleLayer(cal.id)}
-                                  label={`Toggle ${cal.name}`}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
 
           {/* ==================== TAB 7: NOTIFICATIONS ==================== */}
           {tab === 'notifications' && (

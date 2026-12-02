@@ -262,7 +262,6 @@ export default function App() {
         'world',
         'display',
         'notifications',
-        'google',
       ];
       if (tabParam && validTabs.includes(tabParam)) {
         setSettingsTab(tabParam);
@@ -441,7 +440,6 @@ export default function App() {
       'world',
       'display',
       'notifications',
-      'google',
     ];
     return t && valid.includes(t) ? t : 'festivals';
   });
@@ -1114,7 +1112,7 @@ export default function App() {
       const token = getAccessToken();
       if (!token) {
         showToast('Please sign in with Google to sync changes.');
-        openSettings('google');
+        openSettings('display');
         return;
       }
 
@@ -1176,7 +1174,7 @@ export default function App() {
         const token = getAccessToken();
         if (!token) {
           showToast('Sign in with Google to delete this Google Calendar event.');
-          openSettings('google');
+          openSettings('display');
           return;
         }
         const layer = layers.find((l) => l.id === event.calendarId);
