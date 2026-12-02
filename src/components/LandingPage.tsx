@@ -41,9 +41,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenCalendar }) => {
                   Your universal calendar, right in the browser.
                 </h1>
 
-                <p className="mt-4 text-[15.5px] sm:text-[16px] text-[#A19F9A] leading-[1.55] max-w-[440px]">
-                  {WORLD_CALENDAR_SYSTEMS.length} curated world calendars, regional holidays,
-                  Gujarati Panchang, Agenda &amp; Focus Timer—with zero account required.
+                <p className="mt-4 text-[15.5px] sm:text-[16px] text-[#A19F9A] leading-[1.55] max-w-[460px]">
+                  {WORLD_CALENDAR_SYSTEMS.length} curated calendars, holidays, Indian calander, Agenda &amp; Focus Timer - with zero account required. By Pandya Shweta © 2026.
                 </p>
 
                 <div className="mt-8">
