@@ -1821,8 +1821,8 @@ export default function App() {
                 )}
               </div>
 
-              {/* Direct Settings Button when left sidebar is collapsed or on tablet/mobile */}
-              {(!leftOpen || viewport.isDrawerMode) && (
+              {/* Direct Settings Button when right sidebar is collapsed or on tablet/mobile */}
+              {(!rightOpen || viewport.isDrawerMode) && (
                 <button
                   type="button"
                   onClick={() => openSettings('festivals')}
