@@ -447,10 +447,6 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
                   const dateKey = formatDateKey(day);
                   const isToday = isSameDay(day, today);
                   const panchang = panchangByDay[idx];
-                  const subCalVal = subCalByDay ? subCalByDay[idx] : null;
-                  const isHighlightedGujTithi =
-                    effectiveSubCal === 'gujarati-vikram' &&
-                    (panchang.tithiNum === 15 || panchang.tithiNum === 11);
 
                   return (
                     <div

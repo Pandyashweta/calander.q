@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Command, Globe, Keyboard, Search, X } from 'lucide-react';
+import { Calendar, Globe, Keyboard, Search, X } from 'lucide-react';
 import { CalendarLayer, FestivalItem, TimezoneOption, ViewMode } from '../types/calendar';
 import { getAllFestivalsForYear } from '../data/festivalsAndDays';
 import {

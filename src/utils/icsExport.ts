@@ -1,5 +1,4 @@
-import { CalendarEvent, CalendarLayer, ViewMode } from '../types/calendar';
-import { formatDateKey, parseDateKey } from './dateUtils';
+import { CalendarEvent, CalendarLayer } from '../types/calendar';
 import { MAX_ICS_EVENTS_IMPORT } from './security';
 
 export interface IcsExportOptions {

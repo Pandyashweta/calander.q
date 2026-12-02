@@ -1,31 +1,17 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowLeft,
-  ArrowLeftRight,
-  Calendar,
   Check,
   CheckSquare,
   ChevronDown,
   ChevronRight,
-  Clock,
-  CloudSun,
   Copy,
-  Droplets,
-  Globe,
-  LocateFixed,
-  MapPin,
   Play,
   Plus,
-  RefreshCw,
   Settings,
   Square,
-  Sun,
   Timer,
   Trash2,
-  Umbrella,
-  User,
-  Wind,
   X,
 } from 'lucide-react';
 import {
@@ -47,17 +33,7 @@ import {
   formatMinutesToTime,
   parseDateKey,
 } from '../utils/dateUtils';
-import {
-  WORLD_CALENDAR_GROUPS,
-  WORLD_CALENDAR_SYSTEMS,
-  convertToWorldCalendar,
-} from '../data/worldCalendars';
-import {
-  PRESET_WORLD_CITIES,
-  WorldCity,
-  calculateMeetingOverlap,
-  getCityTimeInfo,
-} from '../services/worldTimeService';
+import { convertToWorldCalendar } from '../data/worldCalendars';
 import {
   CATEGORY_META,
   TimeEntry,
@@ -113,7 +89,6 @@ interface RightPanelProps {
 }
 
 const TASKS_STORAGE_KEY = 'calendar_q_tasks_v3';
-const CLOCK_CITIES_KEY = 'calendar_q_world_clocks_v3';
 
 export const RightPanel: React.FC<RightPanelProps> = ({
   today,
@@ -163,32 +138,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'medium' | 'high'>('medium');
 
-  // Weather + World Time state
-  const [weatherCityDraft, setWeatherCityDraft] = useState('');
-  const [geoBusy, setGeoBusy] = useState(false);
   const [nowTick, setNowTick] = useState(() => new Date());
-  const [selectedClockIds, setSelectedClockIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(CLOCK_CITIES_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return ['newyork', 'london', 'mumbai', 'tokyo'];
-  });
-  const [showAddCity, setShowAddCity] = useState(false);
-
-  // Date Converter state
-  const [converterDateStr, setConverterDateStr] = useState(() => formatDateKey(anchorDate));
-  const [converterFromSys, setConverterFromSys] = useState<WorldCalendarSystemId>('gregorian');
-  const [converterToSys, setConverterToSys] = useState<WorldCalendarSystemId>('gujarati-vikram');
 
   // Time Tracker state
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>(() => loadTimeEntries());
   const [timerName, setTimerName] = useState('');
   const [timerCategory, setTimerCategory] = useState<TrackingCategory>('work');
-
-  useEffect(() => {
-    setConverterDateStr(formatDateKey(anchorDate));
-  }, [anchorDate]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(new Date()), 1000);
@@ -225,24 +180,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     persistTasks(tasks.filter((t) => t.id !== id));
   };
 
-  const handleAddClockCity = (cityId: string) => {
-    if (selectedClockIds.includes(cityId)) return;
-    const next = [...selectedClockIds, cityId];
-    setSelectedClockIds(next);
-    try {
-      localStorage.setItem(CLOCK_CITIES_KEY, JSON.stringify(next));
-    } catch {}
-    setShowAddCity(false);
-  };
-
-  const handleRemoveClockCity = (cityId: string) => {
-    const next = selectedClockIds.filter((id) => id !== cityId);
-    setSelectedClockIds(next);
-    try {
-      localStorage.setItem(CLOCK_CITIES_KEY, JSON.stringify(next));
-    } catch {}
-  };
-
   const layerMap = useMemo(() => {
     const m = new Map<string, CalendarLayer>();
     layers.forEach((l) => m.set(l.id, l));
@@ -266,35 +203,6 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           return a.startMinutes - b.startMinutes;
         }),
     [events, visibleLayerIds, anchorKey]
-  );
-
-  const activeCities = useMemo(
-    () =>
-      selectedClockIds
-        .map((id) => PRESET_WORLD_CITIES.find((c) => c.id === id))
-        .filter((c): c is WorldCity => Boolean(c)),
-    [selectedClockIds]
-  );
-
-  const overlapInfo = useMemo(
-    () => (activeCities.length >= 2 ? calculateMeetingOverlap(activeCities) : null),
-    [activeCities]
-  );
-
-  const converterDateObj = useMemo(() => {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(converterDateStr)) {
-      return parseDateKey(converterDateStr);
-    }
-    return anchorDate;
-  }, [converterDateStr, anchorDate]);
-
-  const fromConversion = useMemo(
-    () => convertToWorldCalendar(converterDateObj, converterFromSys, gujaratiScript),
-    [converterDateObj, converterFromSys, gujaratiScript]
-  );
-  const toConversion = useMemo(
-    () => convertToWorldCalendar(converterDateObj, converterToSys, gujaratiScript),
-    [converterDateObj, converterToSys, gujaratiScript]
   );
 
   const runningTimer = useMemo(

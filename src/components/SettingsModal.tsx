@@ -2,18 +2,11 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
-  Calendar,
   CalendarDays,
   CloudSun,
-  Download,
   ExternalLink,
   Globe,
-  LocateFixed,
-  LogOut,
-  MapPin,
-  Monitor,
   Moon,
-  RefreshCw,
   Search,
   Sun,
   Trash2,
@@ -22,7 +15,6 @@ import {
   CalendarLayer,
   GoogleUserProfile,
   TimezoneOption,
-  WorldCalendarGroupId,
   WorldCalendarSystemId,
 } from '../types/calendar';
 import {
@@ -273,11 +265,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const localLayers = useMemo(
     () => layers.filter((l) => l.type === 'personal' || l.type === 'custom'),
-    [layers]
-  );
-
-  const googleLayers = useMemo(
-    () => layers.filter((l) => l.type === 'google'),
     [layers]
   );
 

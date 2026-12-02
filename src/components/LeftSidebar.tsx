@@ -8,13 +8,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   Flower2,
-  LogOut,
   PanelLeft,
   Plane,
   Plus,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -38,7 +35,7 @@ import {
   isSameDay,
 } from '../utils/dateUtils';
 import { WORLD_CALENDAR_GROUPS, WORLD_CALENDAR_SYSTEMS } from '../data/worldCalendars';
-import { GoogleSignInButton, SettingsTab } from './SettingsModal';
+import { SettingsTab } from './SettingsModal';
 
 interface LeftSidebarProps {
   today: Date;
@@ -196,11 +193,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   const localLayers = useMemo(
     () => layers.filter((l) => l.type === 'personal' || l.type === 'custom'),
-    [layers]
-  );
-
-  const googleLayers = useMemo(
-    () => layers.filter((l) => l.type === 'google'),
     [layers]
   );
 

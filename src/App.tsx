@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   Home,
   PanelLeft,
   PanelRight,
@@ -443,7 +442,7 @@ export default function App() {
     ];
     return t && valid.includes(t) ? t : 'festivals';
   });
-  const { canInstall: pwaCanInstall, isInstalled: pwaIsInstalled } = usePWAInstall();
+  const { isInstalled: pwaIsInstalled } = usePWAInstall();
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -501,22 +500,6 @@ export default function App() {
     setSelection({ kind: 'none' });
     navigateSurface('calendar');
   }, [navigateSurface]);
-
-  const handleUserAuthChange = useCallback(
-    (user: UserAccount | null, isFreshLogin?: boolean) => {
-      setCurrentUser(user);
-      if (user && isFreshLogin) {
-        applyCleanSignedInWorkspace();
-      } else if (!user) {
-        // Keep Firebase Google session in sync when user signs out from AuthModal
-        void logoutGoogle().catch(() => {});
-        setGoogleUser(null);
-        setGoogleEvents([]);
-        setLayers((prev) => prev.filter((l) => l.type !== 'google'));
-      }
-    },
-    [applyCleanSignedInWorkspace]
-  );
 
   const handleSelectLanguage = useCallback(
     (code: string) => {
