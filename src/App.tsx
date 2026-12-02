@@ -68,7 +68,6 @@ import {
   SettingsTab,
 } from './components/SettingsModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
-import { AppDownloadHub } from './components/AppDownloadHub';
 import { OfflineSyncIndicator } from './components/OfflineSyncIndicator';
 import { useViewport } from './hooks/useViewport';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
@@ -89,7 +88,7 @@ const STORAGE_LAYERS_KEY = 'calendar_q_layers_v4';
 const STORAGE_PREFS_KEY = 'calendar_q_prefs_v3';
 const STORAGE_THEME_KEY = 'calendar_q_theme_v1';
 
-type AppSurface = 'download' | 'settings' | 'calendar';
+type AppSurface = 'settings' | 'calendar';
 
 const VIEW_LABELS: Record<ViewMode, string> = {
   day: 'Day',
@@ -100,12 +99,10 @@ const VIEW_LABELS: Record<ViewMode, string> = {
 };
 
 function getInitialSurface(): AppSurface {
-  if (typeof window === 'undefined') return 'download';
+  if (typeof window === 'undefined') return 'calendar';
   const params = new URLSearchParams(window.location.search);
-  const page = params.get('page');
-  if (page === 'settings') return 'settings';
-  if (params.get('open') === 'calendar' || isLocalModeAllowed()) return 'calendar';
-  return 'download';
+  if (params.get('page') === 'settings') return 'settings';
+  return 'calendar';
 }
 
 const VALID_WORLD_CALENDAR_IDS = new Set<WorldCalendarSystemId>(
@@ -166,13 +163,9 @@ export default function App() {
 
     const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (themeMeta) {
-      themeMeta.content =
-        darkMode ||
-        appSurface === 'download'
-          ? '#0A0908'
-          : '#FFFFFF';
+      themeMeta.content = darkMode ? '#0A0908' : '#FFFFFF';
     }
-  }, [darkMode, appSurface]);
+  }, [darkMode]);
 
   const [today, setToday] = useState<Date>(() => {
     const now = new Date();
@@ -268,7 +261,6 @@ export default function App() {
         'display',
         'notifications',
         'google',
-        'apps',
       ];
       if (tabParam && validTabs.includes(tabParam)) {
         setSettingsTab(tabParam);
@@ -448,7 +440,6 @@ export default function App() {
       'display',
       'notifications',
       'google',
-      'apps',
     ];
     return t && valid.includes(t) ? t : 'festivals';
   });
@@ -1439,25 +1430,7 @@ export default function App() {
     if (viewport.isDrawerMode) setLeftOpen(false);
   }, [viewport.isDrawerMode]);
 
-  // ========= SURFACE 1: HOME / DOWNLOAD PAGE (Browser only) =========
-  if (appSurface === 'download' && !pwaIsInstalled) {
-    return (
-      <>
-        <AppDownloadHub
-          onOpenCalendar={() => navigateSurface('calendar')}
-          showToast={showToast}
-        />
-
-        {toastMsg && (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-[#1A1A1A] text-white text-[12px] font-medium shadow-lg pointer-events-none">
-            {toastMsg}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  // ========= SURFACE 5: DEDICATED CALENDAR SETTINGS PAGE =========
+  // ========= SURFACE: DEDICATED CALENDAR SETTINGS PAGE =========
   if (appSurface === 'settings') {
     return (
       <>
@@ -1518,7 +1491,6 @@ export default function App() {
           }}
           onGoogleSync={() => void handleManualGoogleSync()}
           onGoogleLogout={handleGoogleLogout}
-          onOpenDownloadHub={!pwaIsInstalled ? () => navigateSurface('download') : undefined}
           notificationsEnabled={notificationsEnabled}
           notificationLeadMinutes={notificationLeadMinutes}
           onToggleNotifications={async () => {
@@ -1658,14 +1630,6 @@ export default function App() {
               if (viewport.isDrawerMode) setLeftOpen(false);
               openSettings(tab);
             }}
-            onOpenDownloadHub={
-              !pwaIsInstalled
-                ? () => {
-                    if (viewport.isDrawerMode) setLeftOpen(false);
-                    navigateSurface('download');
-                  }
-                : undefined
-            }
           />
         )}
 
@@ -1683,18 +1647,6 @@ export default function App() {
                   className="p-1.5 -ml-0.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
                 >
                   <PanelLeft className="w-4 h-4" />
-                </button>
-              )}
-
-              {!pwaIsInstalled && (
-                <button
-                  type="button"
-                  onClick={() => navigateSurface('download')}
-                  title="Back to Calander.Q Home"
-                  aria-label="Back to Home"
-                  className="p-1.5 rounded-md text-[#787878] dark:text-[#A1A1AA] hover:text-[#1A1A1A] dark:hover:text-[#F4F4F5] hover:bg-[#F2F2F2] dark:hover:bg-[#1E1E24] transition-colors cursor-pointer shrink-0"
-                >
-                  <Home className="w-3.5 h-3.5" />
                 </button>
               )}
 
@@ -1760,24 +1712,6 @@ export default function App() {
                   }
                 }}
               />
-
-              {/* Device-Aware Desktop & Mobile App Hub */}
-              {!pwaIsInstalled && (
-                <button
-                  type="button"
-                  onClick={() => navigateSurface('download')}
-                  title="Install Desktop / Mobile App"
-                  aria-label="Install App"
-                  className={`h-[30px] px-2 sm:px-2.5 rounded-[6px] border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs ${
-                    pwaCanInstall
-                      ? 'border-[#1A1A1A] dark:border-[#F4F4F5] bg-[#1A1A1A] dark:bg-[#F4F4F5] hover:bg-[#333333] dark:hover:bg-white text-white dark:text-[#09090B]'
-                      : 'border-[#E4E4E4] dark:border-[#2C2C34] bg-white dark:bg-[#18181D] hover:bg-[#F5F5F5] dark:hover:bg-[#23232A] text-[#3A3A3A] dark:text-[#E4E4E7] hover:text-[#1A1A1A] dark:hover:text-white'
-                  }`}
-                >
-                  <Download className={`w-3.5 h-3.5 ${pwaCanInstall ? 'text-white dark:text-[#09090B]' : 'text-[#525252] dark:text-[#A1A1AA]'}`} />
-                  <span className="hidden lg:inline">{pwaCanInstall ? 'Install App' : 'Apps'}</span>
-                </button>
-              )}
 
               {/* View Switcher Dropdown (defaults to Month) */}
               <div ref={viewMenuRef} className="relative">

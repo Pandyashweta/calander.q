@@ -38,8 +38,7 @@ export type SettingsTab =
   | 'world'
   | 'display'
   | 'notifications'
-  | 'google'
-  | 'apps';
+  | 'google';
 
 export interface LanguageOption {
   code: string;
@@ -106,7 +105,6 @@ interface SettingsModalProps {
   onGoogleSignIn: () => void;
   onGoogleSync: () => void;
   onGoogleLogout: () => void;
-  onOpenDownloadHub?: () => void;
   notificationsEnabled?: boolean;
   notificationLeadMinutes?: number;
   onToggleNotifications?: () => void;
@@ -196,7 +194,7 @@ const NAV_GROUPS: Array<{
   {
     title: 'Preferences',
     items: [
-      { id: 'display', label: 'Display & Weather', icon: CloudSun },
+      { id: 'display', label: 'Display', icon: CloudSun },
       { id: 'notifications', label: 'Notifications', icon: Bell },
     ],
   },
@@ -204,7 +202,6 @@ const NAV_GROUPS: Array<{
     title: 'Connections',
     items: [
       { id: 'google', label: 'Google Calendar', icon: Calendar },
-      { id: 'apps', label: 'Windows App', icon: Monitor },
     ],
   },
 ];
@@ -240,23 +237,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onGoogleSignIn,
   onGoogleSync,
   onGoogleLogout,
-  onOpenDownloadHub,
   notificationsEnabled = false,
   notificationLeadMinutes = 10,
   onToggleNotifications,
   onSetNotificationLeadMinutes,
   onSendTestNotification,
 }) => {
-  const safeInitialTab: SettingsTab =
-    isInstalledApp && initialTab === 'apps' ? 'display' : initialTab;
-  const [tab, setTab] = useState<SettingsTab>(safeInitialTab);
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [worldFilter, setWorldFilter] = useState('');
 
   React.useEffect(() => {
     if (open) {
-      setTab(isInstalledApp && initialTab === 'apps' ? 'display' : initialTab);
+      setTab(initialTab);
     }
-  }, [open, initialTab, isInstalledApp]);
+  }, [open, initialTab]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -267,14 +261,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const visibleNavGroups = useMemo(
-    () =>
-      NAV_GROUPS.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => !(isInstalledApp && item.id === 'apps')),
-      })).filter((group) => group.items.length > 0),
-    [isInstalledApp]
-  );
+  const visibleNavGroups = NAV_GROUPS;
 
   const allTimezoneOptions = useMemo(() => {
     const map = new Map<string, TimezoneOption>();
@@ -917,44 +904,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {/* ==================== TAB 8: APPS (BROWSER ONLY) ==================== */}
-          {tab === 'apps' && !isInstalledApp && (
-            <div className="space-y-6">
-              <div>
-                <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#18181B] dark:text-white">
-                  Windows Desktop App
-                </h1>
-                <p className="text-[13px] text-[#71717A] dark:text-[#A1A1AA] mt-1">
-                  Download the single Windows 64-bit package installer (.exe) for offline local mode.
-                </p>
-              </div>
-
-              <div className="border-t border-[#ECECE9] dark:border-[#24242B] divide-y divide-[#F2F2EF] dark:divide-[#202026]">
-                <div className="py-4 flex items-start gap-3.5">
-                  <Monitor className="w-4 h-4 mt-0.5 text-[#52525B] dark:text-[#A1A1AA] shrink-0" />
-                  <div>
-                    <div className="text-[13.5px] font-medium text-[#18181B] dark:text-[#F4F4F5]">
-                      Windows 10 &amp; 11 (64-bit .exe)
-                    </div>
-                    <p className="text-[12.5px] text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
-                      Dedicated desktop installer with its own app icon, Start Menu shortcut, and offline local storage.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {onOpenDownloadHub && (
-                <button
-                  type="button"
-                  onClick={() => onOpenDownloadHub()}
-                  className="h-[36px] px-4 rounded-md bg-[#18181B] dark:bg-[#F4F4F5] hover:bg-[#27272A] dark:hover:bg-white text-white dark:text-[#111114] text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Open Windows Download Page</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </main>
     </div>

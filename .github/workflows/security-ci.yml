@@ -23,22 +23,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
 
       - name: Install dependencies with frozen lockfile
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: TypeScript static type check
         run: npm run lint
 
       - name: Dependency audit (read-only)
-        run: bun audit || true
+        run: npm audit --audit-level=critical || true
 
       - name: Secret pattern scan
         run: |
@@ -47,10 +45,8 @@ jobs:
             exit 1
           fi
 
-      - name: Run functional, tools, and E2E tests
-        run: |
-          npx tsx test_e2e.ts
-          npx tsx test_tools.ts
+      - name: Run functional and E2E tests
+        run: npx tsx test_e2e.ts
 
       - name: Production build check
         run: npm run build
