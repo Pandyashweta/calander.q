@@ -90,28 +90,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenCalendar }) => {
             </div>
           </div>
         </main>
-
-        {/* ==================== COMPACT FOOTER ==================== */}
-        <footer className="bg-[#0F0F0F] border-t border-white/[0.1] text-[#858585] shrink-0">
-          <div className="max-w-[1120px] mx-auto px-5 sm:px-8 py-4 sm:py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-[#858585]">
-              <span>© 2026</span>
-              <span className="text-white font-medium">
-                Calander<span className="text-[#B91C1C]">.Q</span>
-              </span>
-              <span>· Universal Calendar Platform</span>
-              <span>· By Pandya Shweta</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={onOpenCalendar}
-              className="text-[13px] font-medium text-[#D6D3D1] hover:text-white transition-colors cursor-pointer"
-            >
-              Open Calendar →
-            </button>
-          </div>
-        </footer>
       </div>
     </MotionConfig>
   );
